@@ -2,198 +2,154 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Profile;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreProfilesRequest;
 use App\Http\Requests\Admin\UpdateProfilesRequest;
-use App\Http\Controllers\Traits\FileUploadTrait;
+use App\Profile;
+use App\Services\ImageUploadService;
+use App\Support\HtmlSanitizer;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
 
 class ProfilesController extends Controller
 {
-    use FileUploadTrait;
-
-    /**
-     * Display a listing of Profile.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
+    public function __construct(private readonly ImageUploadService $images)
     {
-        if (! Gate::allows('profile_access')) {
-            return abort(401);
-        }
+    }
 
+    public function index(): View
+    {
+        abort_unless(Gate::allows('profile_access'), 403);
 
-        if (request('show_deleted') == 1) {
-            if (! Gate::allows('profile_delete')) {
-                return abort(401);
-            }
-            $profiles = Profile::onlyTrashed()->get();
+        $user = Auth::user();
+        $showDeleted = request('show_deleted') == 1;
+
+        if ($showDeleted) {
+            abort_unless(Gate::allows('profile_delete'), 403);
+            $profiles = Profile::onlyTrashed()->visibleTo($user)->with('user')->latest('id')->get();
         } else {
-            $profiles = Profile::all();
+            $profiles = Profile::visibleTo($user)->with('user')->latest('id')->get();
         }
 
         return view('admin.profiles.index', compact('profiles'));
     }
 
-    /**
-     * Show the form for creating new Profile.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
+    public function create(): View
     {
-        if (! Gate::allows('profile_create')) {
-            return abort(401);
-        }
+        abort_unless(Gate::allows('profile_create'), 403);
+
         return view('admin.profiles.create');
     }
 
-    /**
-     * Store a newly created Profile in storage.
-     *
-     * @param  \App\Http\Requests\StoreProfilesRequest  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(StoreProfilesRequest $request)
+    public function store(StoreProfilesRequest $request): RedirectResponse
     {
-        if (! Gate::allows('profile_create')) {
-            return abort(401);
+        abort_unless(Gate::allows('profile_create'), 403);
+
+        $data = $request->validated();
+        $data['user_id'] = Auth::id();
+        $data['details_information'] = HtmlSanitizer::sanitize($data['details_information'] ?? null);
+
+        if ($request->hasFile('profile_picture')) {
+            $data['profile_picture'] = $this->images->store($request->file('profile_picture'), 900, 900);
         }
-        $request = $this->saveFiles($request);
-        $profile = Profile::create($request->all());
 
+        Profile::create($data);
 
-
-        return redirect()->route('admin.profiles.index');
+        return redirect()
+            ->route('admin.profiles.index')
+            ->with('message', 'Donor profile created successfully.');
     }
 
-
-    /**
-     * Show the form for editing Profile.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function edit($id)
+    public function edit(int $id): View
     {
-        if (! Gate::allows('profile_edit')) {
-            return abort(401);
-        }
         $profile = Profile::findOrFail($id);
+        abort_unless(Gate::allows('profile_edit', $profile), 403);
 
         return view('admin.profiles.edit', compact('profile'));
     }
 
-    /**
-     * Update Profile in storage.
-     *
-     * @param  \App\Http\Requests\UpdateProfilesRequest  $request
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function update(UpdateProfilesRequest $request, $id)
+    public function update(UpdateProfilesRequest $request, int $id): RedirectResponse
     {
-        if (! Gate::allows('profile_edit')) {
-            return abort(401);
-        }
-        $request = $this->saveFiles($request);
         $profile = Profile::findOrFail($id);
-        $profile->update($request->all());
+        abort_unless(Gate::allows('profile_edit', $profile), 403);
 
+        $data = $request->validated();
+        $data['details_information'] = HtmlSanitizer::sanitize($data['details_information'] ?? null);
 
+        if ($request->hasFile('profile_picture')) {
+            $oldPicture = $profile->profile_picture;
+            $data['profile_picture'] = $this->images->store($request->file('profile_picture'), 900, 900);
+            $this->images->delete($oldPicture);
+        }
 
-        return redirect()->route('admin.profiles.index');
+        $profile->update($data);
+
+        return redirect()
+            ->route('admin.profiles.index')
+            ->with('message', 'Donor profile updated successfully.');
     }
 
-
-    /**
-     * Display Profile.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function show($id)
+    public function show(int $id): View
     {
-        if (! Gate::allows('profile_view')) {
-            return abort(401);
-        }
         $profile = Profile::findOrFail($id);
+        abort_unless(Gate::allows('profile_view', $profile), 403);
 
         return view('admin.profiles.show', compact('profile'));
     }
 
-
-    /**
-     * Remove Profile from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy($id)
+    public function destroy(int $id): RedirectResponse
     {
-        if (! Gate::allows('profile_delete')) {
-            return abort(401);
-        }
         $profile = Profile::findOrFail($id);
+        abort_unless(Gate::allows('profile_delete', $profile), 403);
+
         $profile->delete();
 
-        return redirect()->route('admin.profiles.index');
+        return redirect()
+            ->route('admin.profiles.index')
+            ->with('message', 'Donor profile moved to trash.');
     }
 
-    /**
-     * Delete all selected Profile at once.
-     *
-     * @param Request $request
-     */
-    public function massDestroy(Request $request)
+    public function massDestroy(Request $request): Response
     {
-        if (! Gate::allows('profile_delete')) {
-            return abort(401);
-        }
-        if ($request->input('ids')) {
-            $entries = Profile::whereIn('id', $request->input('ids'))->get();
+        abort_unless(Gate::allows('profile_delete'), 403);
 
+        $ids = (array) $request->input('ids', []);
+        if (! empty($ids)) {
+            $entries = Profile::visibleTo(Auth::user())->whereIn('id', $ids)->get();
             foreach ($entries as $entry) {
                 $entry->delete();
             }
         }
+
+        return response()->noContent();
     }
 
-
-    /**
-     * Restore Profile from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function restore($id)
+    public function restore(int $id): RedirectResponse
     {
-        if (! Gate::allows('profile_delete')) {
-            return abort(401);
-        }
         $profile = Profile::onlyTrashed()->findOrFail($id);
+        abort_unless(Gate::allows('profile_delete', $profile), 403);
+
         $profile->restore();
 
-        return redirect()->route('admin.profiles.index');
+        return redirect()
+            ->route('admin.profiles.index')
+            ->with('message', 'Donor profile restored.');
     }
 
-    /**
-     * Permanently delete Profile from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function perma_del($id)
+    public function perma_del(int $id): RedirectResponse
     {
-        if (! Gate::allows('profile_delete')) {
-            return abort(401);
-        }
         $profile = Profile::onlyTrashed()->findOrFail($id);
+        abort_unless(Gate::allows('profile_delete', $profile), 403);
+
+        $this->images->delete($profile->profile_picture);
         $profile->forceDelete();
 
-        return redirect()->route('admin.profiles.index');
+        return redirect()
+            ->route('admin.profiles.index')
+            ->with('message', 'Donor profile permanently deleted.');
     }
 }

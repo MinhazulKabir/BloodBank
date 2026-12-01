@@ -3,197 +3,147 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Blog;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreBlogsRequest;
 use App\Http\Requests\Admin\UpdateBlogsRequest;
-use App\Http\Controllers\Traits\FileUploadTrait;
+use App\Services\ImageUploadService;
+use App\Support\HtmlSanitizer;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
 
 class BlogsController extends Controller
 {
-    use FileUploadTrait;
-
-    /**
-     * Display a listing of Blog.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
+    public function __construct(private readonly ImageUploadService $images)
     {
-        if (! Gate::allows('blog_access')) {
-            return abort(401);
-        }
+    }
 
+    public function index(): View
+    {
+        abort_unless(Gate::allows('blog_access'), 403);
 
         if (request('show_deleted') == 1) {
-            if (! Gate::allows('blog_delete')) {
-                return abort(401);
-            }
-            $blogs = Blog::onlyTrashed()->get();
+            abort_unless(Gate::allows('blog_delete'), 403);
+            $blogs = Blog::onlyTrashed()->latest('id')->get();
         } else {
-            $blogs = Blog::all();
+            $blogs = Blog::withCount('comments')->latest('id')->get();
         }
 
         return view('admin.blogs.index', compact('blogs'));
     }
 
-    /**
-     * Show the form for creating new Blog.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
+    public function create(): View
     {
-        if (! Gate::allows('blog_create')) {
-            return abort(401);
-        }
+        abort_unless(Gate::allows('blog_create'), 403);
+
         return view('admin.blogs.create');
     }
 
-    /**
-     * Store a newly created Blog in storage.
-     *
-     * @param  \App\Http\Requests\StoreBlogsRequest  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(StoreBlogsRequest $request)
+    public function store(StoreBlogsRequest $request): RedirectResponse
     {
-        if (! Gate::allows('blog_create')) {
-            return abort(401);
+        abort_unless(Gate::allows('blog_create'), 403);
+
+        $data = $request->validated();
+        $data['user_id'] = Auth::id();
+        $data['post'] = HtmlSanitizer::sanitize($data['post']);
+
+        if ($request->hasFile('blog_picture')) {
+            $data['blog_picture'] = $this->images->store($request->file('blog_picture'), 1200, 900);
         }
-        $request = $this->saveFiles($request);
-        $blog = Blog::create($request->all());
 
+        Blog::create($data);
 
-
-        return redirect()->route('admin.blogs.index');
+        return redirect()
+            ->route('admin.blogs.index')
+            ->with('message', 'Blog post published successfully.');
     }
 
-
-    /**
-     * Show the form for editing Blog.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function edit($id)
+    public function edit(int $id): View
     {
-        if (! Gate::allows('blog_edit')) {
-            return abort(401);
-        }
+        abort_unless(Gate::allows('blog_edit'), 403);
         $blog = Blog::findOrFail($id);
 
         return view('admin.blogs.edit', compact('blog'));
     }
 
-    /**
-     * Update Blog in storage.
-     *
-     * @param  \App\Http\Requests\UpdateBlogsRequest  $request
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function update(UpdateBlogsRequest $request, $id)
+    public function update(UpdateBlogsRequest $request, int $id): RedirectResponse
     {
-        if (! Gate::allows('blog_edit')) {
-            return abort(401);
-        }
-        $request = $this->saveFiles($request);
+        abort_unless(Gate::allows('blog_edit'), 403);
         $blog = Blog::findOrFail($id);
-        $blog->update($request->all());
 
+        $data = $request->validated();
+        $data['post'] = HtmlSanitizer::sanitize($data['post']);
 
+        if ($request->hasFile('blog_picture')) {
+            $oldPicture = $blog->blog_picture;
+            $data['blog_picture'] = $this->images->store($request->file('blog_picture'), 1200, 900);
+            $this->images->delete($oldPicture);
+        }
 
-        return redirect()->route('admin.blogs.index');
+        $blog->update($data);
+
+        return redirect()
+            ->route('admin.blogs.index')
+            ->with('message', 'Blog post updated successfully.');
     }
 
-
-    /**
-     * Display Blog.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function show($id)
+    public function show(int $id): View
     {
-        if (! Gate::allows('blog_view')) {
-            return abort(401);
-        }
-        $blog = Blog::findOrFail($id);
+        abort_unless(Gate::allows('blog_view'), 403);
+        $blog = Blog::with('comments')->findOrFail($id);
 
         return view('admin.blogs.show', compact('blog'));
     }
 
-
-    /**
-     * Remove Blog from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy($id)
+    public function destroy(int $id): RedirectResponse
     {
-        if (! Gate::allows('blog_delete')) {
-            return abort(401);
-        }
+        abort_unless(Gate::allows('blog_delete'), 403);
         $blog = Blog::findOrFail($id);
         $blog->delete();
 
-        return redirect()->route('admin.blogs.index');
+        return redirect()
+            ->route('admin.blogs.index')
+            ->with('message', 'Blog post moved to trash.');
     }
 
-    /**
-     * Delete all selected Blog at once.
-     *
-     * @param Request $request
-     */
-    public function massDestroy(Request $request)
+    public function massDestroy(Request $request): Response
     {
-        if (! Gate::allows('blog_delete')) {
-            return abort(401);
-        }
-        if ($request->input('ids')) {
-            $entries = Blog::whereIn('id', $request->input('ids'))->get();
+        abort_unless(Gate::allows('blog_delete'), 403);
 
+        $ids = (array) $request->input('ids', []);
+        if (! empty($ids)) {
+            $entries = Blog::whereIn('id', $ids)->get();
             foreach ($entries as $entry) {
                 $entry->delete();
             }
         }
+
+        return response()->noContent();
     }
 
-
-    /**
-     * Restore Blog from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function restore($id)
+    public function restore(int $id): RedirectResponse
     {
-        if (! Gate::allows('blog_delete')) {
-            return abort(401);
-        }
+        abort_unless(Gate::allows('blog_delete'), 403);
         $blog = Blog::onlyTrashed()->findOrFail($id);
         $blog->restore();
 
-        return redirect()->route('admin.blogs.index');
+        return redirect()
+            ->route('admin.blogs.index')
+            ->with('message', 'Blog post restored.');
     }
 
-    /**
-     * Permanently delete Blog from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function perma_del($id)
+    public function perma_del(int $id): RedirectResponse
     {
-        if (! Gate::allows('blog_delete')) {
-            return abort(401);
-        }
+        abort_unless(Gate::allows('blog_delete'), 403);
         $blog = Blog::onlyTrashed()->findOrFail($id);
+        $this->images->delete($blog->blog_picture);
         $blog->forceDelete();
 
-        return redirect()->route('admin.blogs.index');
+        return redirect()
+            ->route('admin.blogs.index')
+            ->with('message', 'Blog post permanently deleted.');
     }
 }

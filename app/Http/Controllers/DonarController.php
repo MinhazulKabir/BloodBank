@@ -4,27 +4,36 @@ namespace App\Http\Controllers;
 
 use App\Profile;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class DonarController extends Controller
 {
-    public function index(Request $request)
+    /**
+     * List blood donors with grouped search, blood group, and availability filters.
+     */
+    public function index(Request $request): View
     {
-        $donar =Profile::orderBy('id', 'desc');
-        $search=$request->input('search');
-        if(!empty($search))
-        {
-            $donar->where('location','LIKE','%'.$search.'%')
-                ->orWhere('blood_group','LIKE','%'.$search.'%');
-        }
-        $donar=$donar->paginate(12);
-        return view('donar', compact('donar'));
+        $filters = $request->only(['search', 'blood_group', 'status']);
+
+        $donar = Profile::query()
+            ->filter($filters)
+            ->orderByRaw("CASE WHEN LOWER(status) = 'available' THEN 0 ELSE 1 END")
+            ->orderByDesc('id')
+            ->paginate(12)
+            ->withQueryString();
+
+        $bloodCounts = Profile::availableCountsByBloodGroup();
+
+        return view('donar', compact('donar', 'bloodCounts', 'filters'));
     }
 
-    public function show($donar_slug)
+    /**
+     * Show an individual donor's public profile.
+     */
+    public function show(int $id): View
     {
-        $donar = Profile::where('id', $donar_slug)->firstOrFail();
+        $donar = Profile::findOrFail($id);
+
         return view('donarInfo', compact('donar'));
     }
-
-
 }

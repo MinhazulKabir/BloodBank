@@ -4,61 +4,74 @@
     <h3 class="page-title">@lang('quickadmin.profile.title')</h3>
 
     <div class="panel panel-default">
-        <div class="panel-heading">
-            @lang('quickadmin.qa_view')
-        </div>
+        <div class="panel-heading">@lang('quickadmin.qa_view')</div>
 
         <div class="panel-body table-responsive">
             <div class="row">
-                <div class="col-md-6">
+                <div class="col-md-8">
                     <table class="table table-bordered table-striped">
                         <tr>
                             <th>@lang('quickadmin.profile.fields.profile-picture')</th>
-                            <td field-key='profile_picture'>@if($profile->profile_picture)<a href="{{ asset(env('UPLOAD_PATH').'/' . $profile->profile_picture) }}" target="_blank"><img src="{{ asset(env('UPLOAD_PATH').'/thumb/' . $profile->profile_picture) }}"/></a>@endif</td>
+                            <td>
+                                @if($profile->thumb_url)
+                                    <a href="{{ $profile->picture_url }}" target="_blank" rel="noopener noreferrer">
+                                        <img src="{{ $profile->thumb_url }}" alt="{{ $profile->name }}" class="img-thumbnail" style="max-height:100px;">
+                                    </a>
+                                @else
+                                    <span class="text-muted">No picture uploaded</span>
+                                @endif
+                            </td>
                         </tr>
                         <tr>
                             <th>@lang('quickadmin.profile.fields.name')</th>
-                            <td field-key='name'>{{ $profile->name }}</td>
+                            <td>{{ $profile->name }}</td>
                         </tr>
                         <tr>
                             <th>@lang('quickadmin.profile.fields.phone-number')</th>
-                            <td field-key='phone_number'>{{ $profile->phone_number }}</td>
+                            <td>{{ $profile->phone_number }}</td>
                         </tr>
                         <tr>
                             <th>@lang('quickadmin.profile.fields.email')</th>
-                            <td field-key='email'>{{ $profile->email }}</td>
+                            <td>{{ $profile->email ?: '—' }}</td>
                         </tr>
                         <tr>
-                            <th>@lang('quickadmin.profile.fields.faceebook-id')</th>
-                            <td field-key='faceebook_id'>{{ $profile->faceebook_id }}</td>
+                            <th>Facebook Profile</th>
+                            <td>
+                                @if($profile->safe_facebook_url)
+                                    <a href="{{ $profile->safe_facebook_url }}" target="_blank" rel="noopener noreferrer">{{ $profile->safe_facebook_url }}</a>
+                                @else
+                                    —
+                                @endif
+                            </td>
                         </tr>
                         <tr>
                             <th>@lang('quickadmin.profile.fields.blood-group')</th>
-                            <td field-key='blood_group'>{{ $profile->blood_group }}</td>
+                            <td><span class="label label-danger">{{ $profile->formatted_blood_group }}</span></td>
                         </tr>
                         <tr>
                             <th>@lang('quickadmin.profile.fields.status')</th>
-                            <td field-key='status'>{{ $profile->status }}</td>
+                            <td>{{ ucfirst($profile->status) }}</td>
                         </tr>
                         <tr>
                             <th>@lang('quickadmin.profile.fields.last-donation')</th>
-                            <td field-key='last_donation'>{{ $profile->last_donation }}</td>
+                            <td>{{ $profile->last_donation ?: '—' }}</td>
                         </tr>
                         <tr>
                             <th>@lang('quickadmin.profile.fields.location')</th>
-                            <td field-key='location'>{{ $profile->location }}</td>
+                            <td>{{ $profile->location }}</td>
                         </tr>
                         <tr>
                             <th>@lang('quickadmin.profile.fields.details-information')</th>
-                            <td field-key='details_information'>{!! $profile->details_information !!}</td>
+                            <td>{!! $profile->safe_details_html !!}</td>
                         </tr>
                     </table>
                 </div>
             </div>
 
-            <p>&nbsp;</p>
-
             <a href="{{ route('admin.profiles.index') }}" class="btn btn-default">@lang('quickadmin.qa_back_to_list')</a>
+            @can('profile_edit', $profile)
+                <a href="{{ route('admin.profiles.edit', $profile->id) }}" class="btn btn-info">@lang('quickadmin.qa_edit')</a>
+            @endcan
         </div>
     </div>
 @stop

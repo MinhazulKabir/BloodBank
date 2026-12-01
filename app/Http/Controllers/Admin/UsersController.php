@@ -2,158 +2,113 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\User;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUsersRequest;
 use App\Http\Requests\Admin\UpdateUsersRequest;
+use App\Role;
+use App\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
 
 class UsersController extends Controller
 {
-    /**
-     * Display a listing of User.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
+    public function index(): View
     {
-        if (! Gate::allows('user_access')) {
-            return abort(401);
-        }
+        abort_unless(Gate::allows('user_access'), 403);
 
-
-                $users = User::all();
+        $users = User::with('role')->latest('id')->get();
 
         return view('admin.users.index', compact('users'));
     }
 
-    /**
-     * Show the form for creating new User.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
+    public function create(): View
     {
-        if (! Gate::allows('user_create')) {
-            return abort(401);
-        }
-        
-        $roles = \App\Role::get()->pluck('title', 'id')->prepend(trans('quickadmin.qa_please_select'), '');
+        abort_unless(Gate::allows('user_create'), 403);
+
+        $roles = Role::pluck('title', 'id')->prepend(trans('quickadmin.qa_please_select'), '');
 
         return view('admin.users.create', compact('roles'));
     }
 
-    /**
-     * Store a newly created User in storage.
-     *
-     * @param  \App\Http\Requests\StoreUsersRequest  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(StoreUsersRequest $request)
+    public function store(StoreUsersRequest $request): RedirectResponse
     {
-        if (! Gate::allows('user_create')) {
-            return abort(401);
-        }
-        $user = User::create($request->all());
+        abort_unless(Gate::allows('user_create'), 403);
 
+        User::create($request->validated());
 
-
-        return redirect()->route('admin.users.index');
+        return redirect()
+            ->route('admin.users.index')
+            ->with('message', 'User created successfully.');
     }
 
-
-    /**
-     * Show the form for editing User.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function edit($id)
+    public function edit(int $id): View
     {
-        if (! Gate::allows('user_edit')) {
-            return abort(401);
-        }
-        
-        $roles = \App\Role::get()->pluck('title', 'id')->prepend(trans('quickadmin.qa_please_select'), '');
+        abort_unless(Gate::allows('user_edit'), 403);
 
+        $roles = Role::pluck('title', 'id')->prepend(trans('quickadmin.qa_please_select'), '');
         $user = User::findOrFail($id);
 
         return view('admin.users.edit', compact('user', 'roles'));
     }
 
-    /**
-     * Update User in storage.
-     *
-     * @param  \App\Http\Requests\UpdateUsersRequest  $request
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function update(UpdateUsersRequest $request, $id)
+    public function update(UpdateUsersRequest $request, int $id): RedirectResponse
     {
-        if (! Gate::allows('user_edit')) {
-            return abort(401);
-        }
+        abort_unless(Gate::allows('user_edit'), 403);
+
         $user = User::findOrFail($id);
-        $user->update($request->all());
+        $data = $request->validated();
+        if (empty($data['password'])) {
+            unset($data['password']);
+        }
+        $user->update($data);
 
-
-
-        return redirect()->route('admin.users.index');
+        return redirect()
+            ->route('admin.users.index')
+            ->with('message', 'User updated successfully.');
     }
 
-
-    /**
-     * Display User.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function show($id)
+    public function show(int $id): View
     {
-        if (! Gate::allows('user_view')) {
-            return abort(401);
-        }
-        $user = User::findOrFail($id);
+        abort_unless(Gate::allows('user_view'), 403);
+        $user = User::with('role')->findOrFail($id);
 
         return view('admin.users.show', compact('user'));
     }
 
-
-    /**
-     * Remove User from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy($id)
+    public function destroy(int $id): RedirectResponse
     {
-        if (! Gate::allows('user_delete')) {
-            return abort(401);
+        abort_unless(Gate::allows('user_delete'), 403);
+
+        if ((int) Auth::id() === $id) {
+            return redirect()
+                ->route('admin.users.index')
+                ->withErrors(['You cannot delete your own active account.']);
         }
+
         $user = User::findOrFail($id);
         $user->delete();
 
-        return redirect()->route('admin.users.index');
+        return redirect()
+            ->route('admin.users.index')
+            ->with('message', 'User deleted successfully.');
     }
 
-    /**
-     * Delete all selected User at once.
-     *
-     * @param Request $request
-     */
-    public function massDestroy(Request $request)
+    public function massDestroy(Request $request): Response
     {
-        if (! Gate::allows('user_delete')) {
-            return abort(401);
-        }
-        if ($request->input('ids')) {
-            $entries = User::whereIn('id', $request->input('ids'))->get();
+        abort_unless(Gate::allows('user_delete'), 403);
 
+        $ids = array_filter((array) $request->input('ids', []), fn ($id) => (int) $id !== (int) Auth::id());
+        if (! empty($ids)) {
+            $entries = User::whereIn('id', $ids)->get();
             foreach ($entries as $entry) {
                 $entry->delete();
             }
         }
-    }
 
+        return response()->noContent();
+    }
 }

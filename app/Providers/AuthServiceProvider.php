@@ -2,106 +2,49 @@
 
 namespace App\Providers;
 
-use App\Role;
+use App\Profile;
 use App\User;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
+use Illuminate\Support\Facades\Gate;
 
 class AuthServiceProvider extends ServiceProvider
 {
-    /**
-     * The policy mappings for the application.
-     *
-     * @var array
-     */
-    protected $policies = [
-        'App\Model' => 'App\Policies\ModelPolicy',
-    ];
+    protected $policies = [];
 
     /**
-     * Register any authentication / authorization services.
-     *
-     * @return void
+     * Register application authorization gates.
      */
-    public function boot()
+    public function boot(): void
     {
         $this->registerPolicies();
 
-        $user = \Auth::user();
+        $adminOnlyGates = [
+            'user_management_access',
+            'role_access', 'role_create', 'role_edit', 'role_view', 'role_delete',
+            'user_access', 'user_create', 'user_edit', 'user_view', 'user_delete',
+            'blog_access', 'blog_create', 'blog_edit', 'blog_view', 'blog_delete',
+            'message_access', 'message_delete',
+        ];
 
-        
-        // Auth gates for: User management
-        Gate::define('user_management_access', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
+        foreach ($adminOnlyGates as $ability) {
+            Gate::define($ability, static fn (User $user): bool => $user->isAdmin());
+        }
 
-        // Auth gates for: Roles
-        Gate::define('role_access', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('role_create', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('role_edit', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('role_view', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('role_delete', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
+        Gate::define('profile_access', static fn (User $user): bool => in_array((int) $user->role_id, [User::ROLE_ADMIN, User::ROLE_USER], true));
+        Gate::define('profile_create', static fn (User $user): bool => in_array((int) $user->role_id, [User::ROLE_ADMIN, User::ROLE_USER], true));
 
-        // Auth gates for: Users
-        Gate::define('user_access', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('user_create', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('user_edit', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('user_view', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('user_delete', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
+        foreach (['profile_view', 'profile_edit', 'profile_delete'] as $ability) {
+            Gate::define($ability, static function (User $user, ?Profile $profile = null): bool {
+                if (! in_array((int) $user->role_id, [User::ROLE_ADMIN, User::ROLE_USER], true)) {
+                    return false;
+                }
 
-        // Auth gates for: Profile
-        Gate::define('profile_access', function ($user) {
-            return in_array($user->role_id, [1, 2]);
-        });
-        Gate::define('profile_create', function ($user) {
-            return in_array($user->role_id, [1, 2]);
-        });
-        Gate::define('profile_edit', function ($user) {
-            return in_array($user->role_id, [1, 2]);
-        });
-        Gate::define('profile_view', function ($user) {
-            return in_array($user->role_id, [1, 2]);
-        });
-        Gate::define('profile_delete', function ($user) {
-            return in_array($user->role_id, [1, 2]);
-        });
+                if ($user->isAdmin() || $profile === null) {
+                    return true;
+                }
 
-        // Auth gates for: Blog
-        Gate::define('blog_access', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('blog_create', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('blog_edit', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('blog_view', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-        Gate::define('blog_delete', function ($user) {
-            return in_array($user->role_id, [1]);
-        });
-
+                return (int) $profile->user_id === (int) $user->id;
+            });
+        }
     }
 }

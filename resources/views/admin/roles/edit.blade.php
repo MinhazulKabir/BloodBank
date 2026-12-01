@@ -2,32 +2,25 @@
 
 @section('content')
     <h3 class="page-title">@lang('quickadmin.roles.title')</h3>
-    
-    {!! Form::model($role, ['method' => 'PUT', 'route' => ['admin.roles.update', $role->id]]) !!}
 
-    <div class="panel panel-default">
-        <div class="panel-heading">
-            @lang('quickadmin.qa_edit')
-        </div>
+    <form method="POST" action="{{ route('admin.roles.update', $role->id) }}">
+        @csrf
+        @method('PUT')
 
-        <div class="panel-body">
-            <div class="row">
-                <div class="col-xs-12 form-group">
-                    {!! Form::label('title', trans('quickadmin.roles.fields.title').'*', ['class' => 'control-label']) !!}
-                    {!! Form::text('title', old('title'), ['class' => 'form-control', 'placeholder' => '', 'required' => '']) !!}
-                    <p class="help-block"></p>
+        <div class="panel panel-default">
+            <div class="panel-heading">@lang('quickadmin.qa_edit')</div>
+            <div class="panel-body">
+                <div class="form-group">
+                    <label for="title" class="control-label">@lang('quickadmin.roles.fields.title')*</label>
+                    <input type="text" id="title" name="title" value="{{ old('title', $role->title) }}" class="form-control" required>
                     @if($errors->has('title'))
-                        <p class="help-block">
-                            {{ $errors->first('title') }}
-                        </p>
+                        <p class="help-block text-danger">{{ $errors->first('title') }}</p>
                     @endif
                 </div>
             </div>
-            
         </div>
-    </div>
 
-    {!! Form::submit(trans('quickadmin.qa_update'), ['class' => 'btn btn-danger']) !!}
-    {!! Form::close() !!}
+        <button type="submit" class="btn btn-danger">@lang('quickadmin.qa_update')</button>
+        <a href="{{ route('admin.roles.index') }}" class="btn btn-default">@lang('quickadmin.qa_back_to_list')</a>
+    </form>
 @stop
-

@@ -3,71 +3,44 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Hash;
-use Validator;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\View\View;
 
 class ChangePasswordController extends Controller
 {
+    protected string $redirectTo = '/change_password';
 
-    /**
-     * Create a new controller instance.
-     */
     public function __construct()
     {
         $this->middleware('auth');
     }
 
-    /**
-     * Where to redirect users after password is changed.
-     *
-     * @var string $redirectTo
-     */
-    protected $redirectTo = '/change_password';
-
-    /**
-     * Change password form
-     *
-     * @return \Illuminate\Contracts\View\Factory|\Illuminate\View\View
-     */
-    public function showChangePasswordForm()
+    public function showChangePasswordForm(): View
     {
-        $user = Auth::getUser();
+        $user = Auth::user();
 
         return view('auth.change_password', compact('user'));
     }
 
-    /**
-     * Change password.
-     *
-     * @param Request $request
-     * @return $this|\Illuminate\Http\RedirectResponse
-     */
-    public function changePassword(Request $request)
+    public function changePassword(Request $request): RedirectResponse
     {
-        $user = Auth::getUser();
-        $this->validator($request->all())->validate();
-        if (Hash::check($request->get('current_password'), $user->password)) {
-            $user->password = $request->get('new_password');
-            $user->save();
-            return redirect($this->redirectTo)->with('success', 'Password change successfully!');
-        } else {
-            return redirect()->back()->withErrors('Current password is incorrect');
-        }
-    }
+        $user = Auth::user();
 
-    /**
-     * Get a validator for an incoming change password request.
-     *
-     * @param  array  $data
-     * @return \Illuminate\Contracts\Validation\Validator
-     */
-    protected function validator(array $data)
-    {
-        return Validator::make($data, [
-            'current_password' => 'required',
-            'new_password' => 'required|min:6|confirmed',
+        $request->validate([
+            'current_password' => ['required'],
+            'new_password' => ['required', 'string', 'min:6', 'confirmed'],
         ]);
+
+        if (! Hash::check((string) $request->input('current_password'), $user->password)) {
+            return redirect()->back()->withErrors(['current_password' => 'Current password is incorrect.']);
+        }
+
+        $user->password = $request->input('new_password');
+        $user->save();
+
+        return redirect($this->redirectTo)->with('success', 'Password changed successfully!');
     }
 }

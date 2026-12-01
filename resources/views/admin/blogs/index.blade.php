@@ -1,118 +1,82 @@
-@inject('request', 'Illuminate\Http\Request')
 @extends('layouts.app')
 
 @section('content')
     <h3 class="page-title">@lang('quickadmin.blog.title')</h3>
     @can('blog_create')
-    <p>
-        <a href="{{ route('admin.blogs.create') }}" class="btn btn-success">@lang('quickadmin.qa_add_new')</a>
-        
-    </p>
+        <p>
+            <a href="{{ route('admin.blogs.create') }}" class="btn btn-success">@lang('quickadmin.qa_add_new')</a>
+        </p>
     @endcan
 
     @can('blog_delete')
-    <p>
         <ul class="list-inline">
             <li><a href="{{ route('admin.blogs.index') }}" style="{{ request('show_deleted') == 1 ? '' : 'font-weight: 700' }}">@lang('quickadmin.qa_all')</a></li> |
-            <li><a href="{{ route('admin.blogs.index') }}?show_deleted=1" style="{{ request('show_deleted') == 1 ? 'font-weight: 700' : '' }}">@lang('quickadmin.qa_trash')</a></li>
+            <li><a href="{{ route('admin.blogs.index', ['show_deleted' => 1]) }}" style="{{ request('show_deleted') == 1 ? 'font-weight: 700' : '' }}">@lang('quickadmin.qa_trash')</a></li>
         </ul>
-    </p>
     @endcan
 
-
     <div class="panel panel-default">
-        <div class="panel-heading">
-            @lang('quickadmin.qa_list')
-        </div>
+        <div class="panel-heading">@lang('quickadmin.qa_list')</div>
 
-        <div class="panel-body table-responsive">
-            <table class="table table-bordered table-striped {{ count($blogs) > 0 ? 'datatable' : '' }} @can('blog_delete') @if ( request('show_deleted') != 1 ) dt-select @endif @endcan">
+        <div class="panel-body">
+            @if(count($blogs) > 0)
+            <table class="table table-bordered table-striped datatable @can('blog_delete') @if (request('show_deleted') != 1) dt-select @endif @endcan" style="width:100%;">
                 <thead>
                     <tr>
                         @can('blog_delete')
-                            @if ( request('show_deleted') != 1 )<th style="text-align:center;"><input type="checkbox" id="select-all" /></th>@endif
+                            @if (request('show_deleted') != 1)
+                                <th data-priority="1" style="text-align:center;"><input type="checkbox" id="select-all"></th>
+                            @endif
                         @endcan
-
                         <th>@lang('quickadmin.blog.fields.blog-picture')</th>
-                        <th>@lang('quickadmin.blog.fields.head-line')</th>
+                        <th data-priority="1">@lang('quickadmin.blog.fields.head-line')</th>
                         <th>@lang('quickadmin.blog.fields.post')</th>
-                        @if( request('show_deleted') == 1 )
-                        <th>&nbsp;</th>
-                        @else
-                        <th>&nbsp;</th>
-                        @endif
+                        <th data-priority="1">Actions</th>
                     </tr>
                 </thead>
-                
                 <tbody>
-                    @if (count($blogs) > 0)
-                        @foreach ($blogs as $blog)
-                            <tr data-entry-id="{{ $blog->id }}">
-                                @can('blog_delete')
-                                    @if ( request('show_deleted') != 1 )<td></td>@endif
-                                @endcan
-
-                                <td field-key='blog_picture'>@if($blog->blog_picture)<a href="{{ asset(env('UPLOAD_PATH').'/' . $blog->blog_picture) }}" target="_blank"><img src="{{ asset(env('UPLOAD_PATH').'/thumb/' . $blog->blog_picture) }}"/></a>@endif</td>
-                                <td field-key='head_line'>{{ $blog->head_line }}</td>
-                                <td field-key='post'>{!! $blog->post !!}</td>
-                                @if( request('show_deleted') == 1 )
-                                <td>
-                                    @can('blog_delete')
-                                                                        {!! Form::open(array(
-                                        'style' => 'display: inline-block;',
-                                        'method' => 'POST',
-                                        'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-                                        'route' => ['admin.blogs.restore', $blog->id])) !!}
-                                    {!! Form::submit(trans('quickadmin.qa_restore'), array('class' => 'btn btn-xs btn-success')) !!}
-                                    {!! Form::close() !!}
-                                @endcan
-                                    @can('blog_delete')
-                                                                        {!! Form::open(array(
-                                        'style' => 'display: inline-block;',
-                                        'method' => 'DELETE',
-                                        'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-                                        'route' => ['admin.blogs.perma_del', $blog->id])) !!}
-                                    {!! Form::submit(trans('quickadmin.qa_permadel'), array('class' => 'btn btn-xs btn-danger')) !!}
-                                    {!! Form::close() !!}
-                                @endcan
-                                </td>
-                                @else
-                                <td>
-                                    @can('blog_view')
-                                    <a href="{{ route('admin.blogs.show',[$blog->id]) }}" class="btn btn-xs btn-primary">@lang('quickadmin.qa_view')</a>
-                                    @endcan
-                                    @can('blog_edit')
-                                    <a href="{{ route('admin.blogs.edit',[$blog->id]) }}" class="btn btn-xs btn-info">@lang('quickadmin.qa_edit')</a>
-                                    @endcan
-                                    @can('blog_delete')
-{!! Form::open(array(
-                                        'style' => 'display: inline-block;',
-                                        'method' => 'DELETE',
-                                        'onsubmit' => "return confirm('".trans("quickadmin.qa_are_you_sure")."');",
-                                        'route' => ['admin.blogs.destroy', $blog->id])) !!}
-                                    {!! Form::submit(trans('quickadmin.qa_delete'), array('class' => 'btn btn-xs btn-danger')) !!}
-                                    {!! Form::close() !!}
-                                    @endcan
-                                </td>
+                    @foreach ($blogs as $blog)
+                        <tr data-entry-id="{{ $blog->id }}">
+                            @can('blog_delete')
+                                @if (request('show_deleted') != 1)
+                                    <td></td>
                                 @endif
-                            </tr>
-                        @endforeach
-                    @else
-                        <tr>
-                            <td colspan="8">@lang('quickadmin.qa_no_entries_in_table')</td>
+                            @endcan
+                            <td>
+                                @if($blog->thumb_url)
+                                    <a href="{{ $blog->picture_url }}" target="_blank" rel="noopener noreferrer">
+                                        <img src="{{ $blog->thumb_url }}" alt="{{ $blog->head_line }}" style="width:45px;height:45px;object-fit:cover;border-radius:4px;">
+                                    </a>
+                                @else
+                                    <span class="text-muted">—</span>
+                                @endif
+                            </td>
+                            <td>{{ $blog->head_line }}</td>
+                            <td>{{ $blog->excerpt }}</td>
+                            <td>
+                                @if(request('show_deleted') == 1)
+                                    @include('restoreTemplate', ['row' => $blog, 'gateKey' => 'blog_', 'routeKey' => 'admin.blogs'])
+                                @else
+                                    @include('actionsTemplate', ['row' => $blog, 'gateKey' => 'blog_', 'routeKey' => 'admin.blogs'])
+                                @endif
+                            </td>
                         </tr>
-                    @endif
+                    @endforeach
                 </tbody>
             </table>
+            @else
+                <p class="text-muted text-center" style="margin: 12px 0;">@lang('quickadmin.qa_no_entries_in_table')</p>
+            @endif
         </div>
     </div>
 @stop
 
-@section('javascript') 
+@section('javascript')
     <script>
         @can('blog_delete')
-            @if ( request('show_deleted') != 1 ) window.route_mass_crud_entries_destroy = '{{ route('admin.blogs.mass_destroy') }}'; @endif
+            @if (request('show_deleted') != 1)
+                window.route_mass_crud_entries_destroy = '{{ route('admin.blogs.mass_destroy') }}';
+            @endif
         @endcan
-
     </script>
 @endsection

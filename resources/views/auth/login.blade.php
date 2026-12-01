@@ -1,86 +1,65 @@
 @extends('layouts.auth')
 
+@section('title', 'Login — ' . config('app.name', 'BloodBank'))
+
 @section('content')
-    <div class="row">
-        <div class="col-md-8 col-md-offset-2">
-            <div class="panel panel-default" style="font-family:Quicksand, sans-serif;background-color:rgba(44,40,52,0.73);">
-                <div class="panel-heading text-center text-bold" >{{ ucfirst(config('app.name')) }} @lang('quickadmin.qa_login')</div>
-                <div align="center">
-                    <img class="rounded img-fluid" src="assets/img/blood-clipart-blood-clipart.png" id="image" style="width:150px;height:150px">
-                </div>
-                <div class="panel-body">
-                    
-                    @if (count($errors) > 0)
-                        <div class="alert alert-danger">
-                            <strong>@lang('quickadmin.qa_whoops')</strong> @lang('quickadmin.qa_there_were_problems_with_input'):
-                            <br><br>
-                            <ul>
-                                @foreach ($errors->all() as $error)
-                                    <li>{{ $error }}</li>
-                                @endforeach
-                            </ul>
-                        </div>
-                    @endif
+    <div class="bb-auth-card p-4 p-sm-5">
+        <div class="text-center mb-4">
+            <a href="{{ route('article.home') }}" class="d-inline-block mb-2">
+                <img src="{{ asset('assets/img/blood-clipart-blood-clipart.png') }}" alt="BloodBank" width="72" height="72" class="rounded-circle bg-white p-2 shadow-sm">
+            </a>
+            <h1 class="h4 fw-bold mb-1">{{ ucfirst(config('app.name')) }} @lang('quickadmin.qa_login')</h1>
+            <p class="small text-secondary mb-0">Sign in to manage your donor profile or dashboard</p>
+        </div>
 
-                    <form class="form-horizontal"
-                          role="form"
-                          method="POST"
-                          action="{{ url('login') }}">
-                        <input type="hidden"
-                               name="_token"
-                               value="{{ csrf_token() }}">
-
-                        <div class="form-group">
-                            <label class="col-md-4 control-label" style="color: #ffffff">@lang('quickadmin.qa_email')</label>
-
-                            <div class="col-md-6">
-                                <input type="email"
-                                       class="form-control"
-                                       name="email"
-                                       value="{{ old('email') }}"
-                                placeholder="Your Email Address">
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <label class="col-md-4 control-label" style="color: #ffffff">@lang('quickadmin.qa_password')</label>
-
-                            <div class="col-md-6">
-                                <input type="password"
-                                       class="form-control"
-                                       name="password"
-                                placeholder="Password">
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <div class="col-md-6 col-md-offset-4">
-                                <a href="{{ route('auth.password.reset') }}">@lang('quickadmin.qa_forgot_password')</a>
-                            </div>
-                        </div>
-
-
-                        <div class="form-group">
-                            <div class="col-md-6 col-md-offset-4">
-                                <label style="color: #ffffff">
-                                    <input type="checkbox" 
-                                           name="remember"> @lang('quickadmin.qa_remember_me')
-                                </label>
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <div class="col-md-6 col-md-offset-4">
-                                <button type="submit"
-                                        class="btn btn-light text-bold"
-                                        style="margin-right: 15px; background: #6AB0D1; height: 100%; width: 100%">
-                                    @lang('quickadmin.qa_login')
-                                </button>
-                            </div>
-                        </div>
-                    </form>
-                </div>
+        @if ($errors->any())
+            <div class="alert alert-danger py-2 px-3 small">
+                <strong>@lang('quickadmin.qa_whoops')</strong> @lang('quickadmin.qa_there_were_problems_with_input'):
+                <ul class="mb-0 mt-1 ps-3">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
             </div>
+        @endif
+
+        <form method="POST" action="{{ route('auth.login') }}" class="d-grid gap-3">
+            @csrf
+
+            <div>
+                <label for="email" class="form-label small fw-semibold">@lang('quickadmin.qa_email')</label>
+                <input id="email" type="email" name="email" value="{{ old('email') }}" class="form-control" placeholder="Your Email Address" required autofocus>
+            </div>
+
+            <div>
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label for="password" class="form-label small fw-semibold mb-0">@lang('quickadmin.qa_password')</label>
+                    <a href="{{ route('auth.password.reset') }}" class="small text-info text-decoration-none">@lang('quickadmin.qa_forgot_password')</a>
+                </div>
+                <input id="password" type="password" name="password" class="form-control" placeholder="Password" required>
+            </div>
+
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="remember" id="remember" {{ old('remember') ? 'checked' : '' }}>
+                <label class="form-check-label small" for="remember">
+                    @lang('quickadmin.qa_remember_me')
+                </label>
+            </div>
+
+            <button type="submit" class="btn btn-danger fw-semibold py-2">
+                <i class="fa-solid fa-right-to-bracket me-1"></i> @lang('quickadmin.qa_login')
+            </button>
+        </form>
+
+        <hr class="border-secondary border-opacity-25 my-4">
+
+        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small">
+            <a href="{{ route('article.home') }}" class="text-secondary text-decoration-none">
+                <i class="fa-solid fa-arrow-left me-1"></i>Back to Home
+            </a>
+            <a href="{{ route('register') }}" class="text-white fw-semibold text-decoration-none">
+                Create Donor Account <i class="fa-solid fa-arrow-right ms-1"></i>
+            </a>
         </div>
     </div>
 @endsection

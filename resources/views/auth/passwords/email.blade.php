@@ -1,61 +1,45 @@
 @extends('layouts.auth')
 
+@section('title', 'Reset Password — ' . config('app.name', 'BloodBank'))
+
 @section('content')
-    <div class="row">
-        <div class="col-md-8 col-md-offset-2">
-            <div class="panel panel-default">
-                <div class="panel-heading">Reset password</div>
-                <div class="panel-body">
+    <div class="bb-auth-card p-4 p-sm-5">
+        <div class="text-center mb-4">
+            <h1 class="h4 fw-bold mb-1">Reset Password</h1>
+            <p class="small text-secondary mb-0">Enter your email address to receive a password reset link</p>
+        </div>
 
-                    @if (session('status'))
-                        <div class="alert alert-success">
-                            {{ session('status') }}
-                        </div>
-                    @endif
+        @if (session('status'))
+            <div class="alert alert-success py-2 px-3 small">{{ session('status') }}</div>
+        @endif
 
-                    @if (count($errors) > 0)
-                        <div class="alert alert-danger">
-                            <strong>Whoops!</strong> There were problems with input:
-                            <br><br>
-                            <ul>
-                                @foreach ($errors->all() as $error)
-                                    <li>{{ $error }}</li>
-                                @endforeach
-                            </ul>
-                        </div>
-                    @endif
-
-                    <form class="form-horizontal"
-                          role="form"
-                          method="POST"
-                          action="{{ url('password/email') }}">
-                        <input type="hidden"
-                               name="_token"
-                               value="{{ csrf_token() }}">
-
-                        <div class="form-group">
-                            <label class="col-md-4 control-label">Email</label>
-
-                            <div class="col-md-6">
-                                <input type="email"
-                                       class="form-control"
-                                       name="email"
-                                       value="{{ old('email') }}">
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <div class="col-md-6 col-md-offset-4">
-                                <button type="submit"
-                                        class="btn btn-primary"
-                                        style="margin-right: 15px;">
-                                    Reset password
-                                </button>
-                            </div>
-                        </div>
-                    </form>
-                </div>
+        @if ($errors->any())
+            <div class="alert alert-danger py-2 px-3 small">
+                <ul class="mb-0 ps-3">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
             </div>
+        @endif
+
+        <form method="POST" action="{{ route('auth.password.email') }}" class="d-grid gap-3">
+            @csrf
+
+            <div>
+                <label for="email" class="form-label small fw-semibold">@lang('quickadmin.qa_email')</label>
+                <input id="email" type="email" name="email" value="{{ old('email') }}" class="form-control" placeholder="Your Email Address" required>
+            </div>
+
+            <button type="submit" class="btn btn-danger fw-semibold py-2">
+                Send Password Reset Link
+            </button>
+        </form>
+
+        <div class="text-center mt-4 small">
+            <a href="{{ route('login') }}" class="text-secondary text-decoration-none">
+                <i class="fa-solid fa-arrow-left me-1"></i>Back to Login
+            </a>
         </div>
     </div>
 @endsection

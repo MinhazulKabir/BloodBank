@@ -1,0 +1,308 @@
+:root {
+    --bb-primary: #c81e1e;
+    --bb-primary-dark: #9b1c1c;
+    --bb-primary-soft: #fef2f2;
+    --bb-ink: #0f172a;
+    --bb-muted: #64748b;
+    --bb-surface: #f8fafc;
+    --bb-border: #e2e8f0;
+    --bb-radius: 1rem;
+    --bb-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.14);
+}
+
+html,
+body {
+    overflow-x: hidden;
+    font-family: 'Plus Jakarta Sans', 'Hind Siliguri', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    color: var(--bb-ink);
+    background-color: var(--bb-surface);
+}
+
+img {
+    max-width: 100%;
+    height: auto;
+}
+
+.break-word {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+/* Navbar */
+.bb-navbar {
+    background: linear-gradient(135deg, #111827 0%, #1f2937 65%, #3b0d0c 100%);
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.18);
+}
+
+.bb-navbar .navbar-brand {
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.bb-navbar .nav-link {
+    color: rgba(255, 255, 255, 0.84);
+    font-weight: 500;
+    padding: 0.55rem 0.9rem;
+    border-radius: 0.5rem;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.bb-navbar .nav-link:hover,
+.bb-navbar .nav-link.active {
+    color: #fff;
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.bb-navbar .navbar-toggler {
+    min-width: 44px;
+    min-height: 44px;
+    border-color: rgba(255, 255, 255, 0.25);
+}
+
+/* Hero Section */
+.bb-hero {
+    background: radial-gradient(circle at top right, rgba(220, 38, 38, 0.14), transparent 55%),
+                linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    border: 1px solid var(--bb-border);
+    border-radius: 1.25rem;
+    box-shadow: var(--bb-shadow);
+}
+
+.bb-hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    background-color: var(--bb-primary-soft);
+    color: var(--bb-primary-dark);
+    font-weight: 700;
+    font-size: 0.85rem;
+    padding: 0.4rem 0.85rem;
+    border-radius: 999px;
+}
+
+.bb-hero-img {
+    width: 100%;
+    max-height: 360px;
+    object-fit: cover;
+    border-radius: 1rem;
+    box-shadow: 0 18px 35px -16px rgba(185, 28, 28, 0.35);
+}
+
+/* Blood Group Inventory Tiles */
+.bb-group-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    background: #fff;
+    border: 1px solid var(--bb-border);
+    border-radius: 0.9rem;
+    padding: 1rem 0.75rem;
+    color: var(--bb-ink);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    min-height: 102px;
+}
+
+.bb-group-tile:hover {
+    transform: translateY(-3px);
+    border-color: var(--bb-primary);
+    box-shadow: 0 12px 24px -12px rgba(200, 30, 30, 0.35);
+    color: var(--bb-primary);
+}
+
+.bb-group-code {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--bb-primary-soft);
+    color: var(--bb-primary);
+    font-weight: 800;
+    font-size: 1.05rem;
+    margin-bottom: 0.45rem;
+}
+
+/* Donor & Blog Cards */
+.bb-card {
+    background: #fff;
+    border: 1px solid var(--bb-border);
+    border-radius: var(--bb-radius);
+    box-shadow: 0 6px 20px -12px rgba(15, 23, 42, 0.14);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    overflow: hidden;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.bb-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 18px 34px -16px rgba(15, 23, 42, 0.22);
+}
+
+.bb-donor-media {
+    position: relative;
+    height: 210px;
+    background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
+    overflow: hidden;
+}
+
+.bb-donor-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.bb-donor-placeholder {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    color: var(--bb-primary-dark);
+    font-weight: 800;
+    font-size: 2.25rem;
+}
+
+.bb-blood-pill {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    background: var(--bb-primary);
+    color: #fff;
+    font-weight: 800;
+    font-size: 0.9rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: 999px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+}
+
+.bb-status-pill {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    font-weight: 600;
+    font-size: 0.75rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: 999px;
+}
+
+.bb-blog-media {
+    height: 195px;
+    background: linear-gradient(135deg, #1e293b 0%, #7f1d1d 100%);
+    overflow: hidden;
+}
+
+.bb-blog-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Filter Chip Wrap on Mobile */
+.bb-chip-scroll {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    padding-bottom: 0.25rem;
+}
+
+.bb-chip-scroll .btn {
+    white-space: nowrap;
+}
+
+select.form-select {
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    height: 38px;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+select.form-select::picker-icon {
+    display: none;
+}
+
+/* Guide Typography */
+.bb-guide-card {
+    background: #fff;
+    border: 1px solid var(--bb-border);
+    border-radius: var(--bb-radius);
+    padding: 1.5rem;
+    height: 100%;
+}
+
+.bb-guide-card p,
+.bb-guide-card li {
+    line-height: 1.75;
+    color: #334155;
+}
+
+/* Rich Content Guard */
+.bb-prose img {
+    max-width: 100% !important;
+    height: auto !important;
+    border-radius: 0.5rem;
+}
+
+.bb-prose table {
+    width: 100%;
+    display: block;
+    overflow-x: auto;
+}
+
+/* Footer */
+.bb-footer {
+    background: #0f172a;
+    color: #cbd5e1;
+}
+
+.bb-footer a {
+    color: #94a3b8;
+    text-decoration: none;
+    transition: color 0.15s ease;
+}
+
+.bb-footer a:hover {
+    color: #ffffff;
+}
+
+.bb-social-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #e2e8f0 !important;
+}
+
+.bb-social-btn:hover {
+    background-color: var(--bb-primary);
+    border-color: var(--bb-primary);
+    color: #ffffff !important;
+}
+
+/* Mobile refinements */
+@media (max-width: 575.98px) {
+    .bb-hero {
+        border-radius: 1rem;
+    }
+
+    .bb-donor-media {
+        height: 185px;
+    }
+
+    .bb-guide-card {
+        padding: 1.15rem;
+    }
+}

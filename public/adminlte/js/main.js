@@ -8,6 +8,7 @@ $(document).ready(function () {
     }
     window.dtDefaultOptions = {
         retrieve: true,
+        responsive: true,
         dom: 'lBfrtip<"actions">',
         columnDefs: [],
         "iDisplayLength": 100,
@@ -58,35 +59,49 @@ $(document).ready(function () {
         ]
     };
     $('.datatable').each(function () {
+        var options = $.extend(true, {}, window.dtDefaultOptions);
         if ($(this).hasClass('dt-select')) {
-            window.dtDefaultOptions.select = {
+            options.select = {
                 style: 'multi',
                 selector: 'td:first-child'
             };
 
-            window.dtDefaultOptions.columnDefs.push({
+            options.columnDefs.push({
                 orderable: false,
                 className: 'select-checkbox',
                 targets: 0
             });
         }
-        $(this).dataTable(window.dtDefaultOptions);
+        $(this).dataTable(options);
+    });
+    $('.panel-body > table:not(.datatable):not(.ajaxTable)').each(function () {
+        if (!$(this).parent().hasClass('table-responsive')) {
+            $(this).wrap('<div class="table-responsive bb-dt-table-wrap"></div>');
+        }
     });
     $(document).on( 'init.dt', function ( e, settings ) {
+        var $table = $(settings.nTable);
+        if (!$table.parent().hasClass('bb-dt-table-wrap')) {
+            $table.wrap('<div class="table-responsive bb-dt-table-wrap"></div>');
+        }
         if (typeof window.route_mass_crud_entries_destroy != 'undefined') {
-            $('.datatable, .ajaxTable').siblings('.actions').html('<a href="' + window.route_mass_crud_entries_destroy + '" class="btn btn-xs btn-danger js-delete-selected" style="margin-top:0.755em;margin-left: 20px;">'+window.deleteButtonTrans+'</a>');
+            $('.datatable, .ajaxTable').closest('.dataTables_wrapper').find('.actions').html('<a href="' + window.route_mass_crud_entries_destroy + '" class="btn btn-xs btn-danger js-delete-selected" style="margin-top:0.755em;">'+window.deleteButtonTrans+'</a>');
         }
     });
 
     $(document).on('click', '.js-delete-selected', function () {
-        if (confirm('Are you sure')) {
-            var ids = [];
+        var ids = [];
 
-            $(this).closest('.actions').siblings('.datatable, .ajaxTable').find('tbody tr.selected').each(function () {
-                console.log("selected", $(this).data('entry-id'));
-                ids.push($(this).data('entry-id'));
-            });
+        $(this).closest('.dataTables_wrapper').find('table.datatable, table.ajaxTable').find('tbody tr.selected').each(function () {
+            ids.push($(this).data('entry-id'));
+        });
 
+        if (ids.length === 0) {
+            alert('Please select at least one row to delete.');
+            return false;
+        }
+
+        if (confirm('Are you sure?')) {
             $.ajax({
                 method: 'POST',
                 url: $(this).attr('href'),
