@@ -3,7 +3,7 @@
 /*
  * This file is part of Psy Shell.
  *
- * (c) 2012-2018 Justin Hileman
+ * (c) 2012-2026 Justin Hileman
  *
  * For the full copyright and license information, please view the LICENSE
  * file that was distributed with this source code.
@@ -14,6 +14,7 @@ namespace Psy\CodeCleaner;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Exit_;
+use PhpParser\Node\Expr\Throw_;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Break_;
 use PhpParser\Node\Stmt\Expression;
@@ -32,7 +33,7 @@ class ImplicitReturnPass extends CodeCleanerPass
      *
      * @return array
      */
-    public function beforeTraverse(array $nodes)
+    public function beforeTraverse(array $nodes): array
     {
         return $this->addImplicitReturn($nodes);
     }
@@ -42,14 +43,14 @@ class ImplicitReturnPass extends CodeCleanerPass
      *
      * @return array
      */
-    private function addImplicitReturn(array $nodes)
+    private function addImplicitReturn(array $nodes): array
     {
         // If nodes is empty, it can't have a return value.
         if (empty($nodes)) {
             return [new Return_(NoReturnValue::create())];
         }
 
-        $last = end($nodes);
+        $last = \end($nodes);
 
         // Special case a few types of statements to add an implicit return
         // value (even though they technically don't have any return value)
@@ -68,24 +69,23 @@ class ImplicitReturnPass extends CodeCleanerPass
         } elseif ($last instanceof Switch_) {
             foreach ($last->cases as $case) {
                 // only add an implicit return to cases which end in break
-                $caseLast = end($case->stmts);
+                $caseLast = \end($case->stmts);
                 if ($caseLast instanceof Break_) {
-                    $case->stmts = $this->addImplicitReturn(array_slice($case->stmts, 0, -1));
+                    $case->stmts = $this->addImplicitReturn(\array_slice($case->stmts, 0, -1));
                     $case->stmts[] = $caseLast;
                 }
             }
-        } elseif ($last instanceof Expr && !($last instanceof Exit_)) {
+        } elseif ($last instanceof Expr && !($last instanceof Exit_) && !self::isThrowNode($last)) {
             // @codeCoverageIgnoreStart
-            $nodes[count($nodes) - 1] = new Return_($last, [
-                'startLine' => $last->getLine(),
-                'endLine'   => $last->getLine(),
+            $nodes[\count($nodes) - 1] = new Return_($last, [
+                'startLine' => $last->getStartLine(),
+                'endLine'   => $last->getEndLine(),
             ]);
-        // @codeCoverageIgnoreEnd
-        } elseif ($last instanceof Expression && !($last->expr instanceof Exit_)) {
-            // For PHP Parser 4.x
-            $nodes[count($nodes) - 1] = new Return_($last->expr, [
-                'startLine' => $last->getLine(),
-                'endLine'   => $last->getLine(),
+            // @codeCoverageIgnoreEnd
+        } elseif ($last instanceof Expression && !($last->expr instanceof Exit_) && !self::isThrowNode($last->expr)) {
+            $nodes[\count($nodes) - 1] = new Return_($last->expr, [
+                'startLine' => $last->getStartLine(),
+                'endLine'   => $last->getEndLine(),
             ]);
         } elseif ($last instanceof Namespace_) {
             $last->stmts = $this->addImplicitReturn($last->stmts);
@@ -101,7 +101,7 @@ class ImplicitReturnPass extends CodeCleanerPass
         // We're not adding a fallback return after namespace statements,
         // because code outside namespace statements doesn't really work, and
         // there's already an implicit return in the namespace statement anyway.
-        if (self::isNonExpressionStmt($last)) {
+        if (self::isNonExpressionStmt($last) && !self::isThrowNode($last)) {
             $nodes[] = new Return_(NoReturnValue::create());
         }
 
@@ -115,14 +115,21 @@ class ImplicitReturnPass extends CodeCleanerPass
      * we'll exclude them here.
      *
      * @param Node $node
-     *
-     * @return bool
      */
-    private static function isNonExpressionStmt(Node $node)
+    private static function isNonExpressionStmt(Node $node): bool
     {
         return $node instanceof Stmt &&
             !$node instanceof Expression &&
             !$node instanceof Return_ &&
             !$node instanceof Namespace_;
+    }
+
+    /**
+     * PHP-Parser 4.x modeled standalone `throw` as Stmt\Throw_, while newer
+     * versions expose it as Expr\Throw_ inside Stmt\Expression.
+     */
+    private static function isThrowNode(Node $node): bool
+    {
+        return $node instanceof Throw_ || $node->getType() === 'Stmt_Throw';
     }
 }

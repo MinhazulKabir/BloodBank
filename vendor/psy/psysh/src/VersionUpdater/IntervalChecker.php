@@ -3,7 +3,7 @@
 /*
  * This file is part of Psy Shell.
  *
- * (c) 2012-2018 Justin Hileman
+ * (c) 2012-2026 Justin Hileman
  *
  * For the full copyright and license information, please view the LICENSE
  * file that was distributed with this source code.
@@ -11,23 +11,21 @@
 
 namespace Psy\VersionUpdater;
 
-use Psy\Shell;
-
 class IntervalChecker extends GitHubChecker
 {
-    private $cacheFile;
-    private $interval;
+    private string $cacheFile;
+    private string $interval;
 
     public function __construct($cacheFile, $interval)
     {
         $this->cacheFile = $cacheFile;
-        $this->interval  = $interval;
+        $this->interval = $interval;
     }
 
     public function fetchLatestRelease()
     {
         // Read the cached file
-        $cached = json_decode(@file_get_contents($this->cacheFile, false));
+        $cached = \json_decode(@\file_get_contents($this->cacheFile, false));
         if ($cached && isset($cached->last_check) && isset($cached->release)) {
             $now = new \DateTime();
             $lastCheck = new \DateTime($cached->last_check);
@@ -45,7 +43,10 @@ class IntervalChecker extends GitHubChecker
         return $release;
     }
 
-    private function getDateInterval()
+    /**
+     * @throws \RuntimeException if interval passed to constructor is not supported
+     */
+    private function getDateInterval(): \DateInterval
     {
         switch ($this->interval) {
             case Checker::DAILY:
@@ -55,15 +56,17 @@ class IntervalChecker extends GitHubChecker
             case Checker::MONTHLY:
                 return new \DateInterval('P1M');
         }
+
+        throw new \RuntimeException('Invalid interval configured');
     }
 
     private function updateCache($release)
     {
         $data = [
-            'last_check' => date(DATE_ATOM),
+            'last_check' => \date(\DATE_ATOM),
             'release'    => $release,
         ];
 
-        file_put_contents($this->cacheFile, json_encode($data));
+        \file_put_contents($this->cacheFile, \json_encode($data));
     }
 }

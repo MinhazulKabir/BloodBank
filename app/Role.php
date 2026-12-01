@@ -1,19 +1,22 @@
 <?php
+
 namespace App;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Class Role
- *
- * @package App
+ * @property int $id
  * @property string $title
-*/
+ */
 class Role extends Model
 {
+    use HasFactory;
+
     protected $fillable = ['title'];
-    protected $hidden = [];
-    
-    
-    
+
+    public function users()
+    {
+        return $this->hasMany(User::class, 'role_id');
+    }
 }

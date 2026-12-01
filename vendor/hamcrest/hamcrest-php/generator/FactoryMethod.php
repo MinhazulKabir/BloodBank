@@ -214,18 +214,33 @@ class FactoryMethod
         return $this->getClassName() . '::' . $this->getName();
     }
 
+    public function getReturnType(): ?string
+    {
+        if (!$this->reflector->hasReturnType()) {
+            return null;
+        }
+
+        $returnType = $this->reflector->getReturnType()->getName();
+
+        if ($returnType === 'self') {
+            return $this->reflector->getDeclaringClass()->getName();
+        }
+
+        return $returnType;
+    }
+
     public function getCommentText()
     {
-        return implode(PHP_EOL, $this->comment);
+        return implode("\n", $this->comment);
     }
 
     public function getComment($indent = '')
     {
         $comment = $indent . '/**';
         foreach ($this->comment as $line) {
-            $comment .= PHP_EOL . rtrim($indent . ' * ' . $line);
+            $comment .= "\n" . rtrim($indent . ' * ' . $line);
         }
-        $comment .= PHP_EOL . $indent . ' */';
+        $comment .= "\n" . $indent . ' */';
         return $comment;
     }
 }

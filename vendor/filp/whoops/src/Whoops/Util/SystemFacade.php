@@ -26,9 +26,9 @@ class SystemFacade
      */
     public function setErrorHandler(callable $handler, $types = 'use-php-defaults')
     {
-        // Workaround for PHP 5.5
+        // Since PHP 5.4 the constant E_ALL contains all errors (even E_STRICT)
         if ($types === 'use-php-defaults') {
-            $types = E_ALL | E_STRICT;
+            $types = E_ALL;
         }
         return set_error_handler($handler, $types);
     }
@@ -88,6 +88,16 @@ class SystemFacade
     /**
      * @return bool
      */
+    public function isOutputBufferRemovable()
+    {
+        $status = ob_get_status();
+
+        return isset($status['flags']) && ($status['flags'] & PHP_OUTPUT_HANDLER_REMOVABLE);
+    }
+
+    /**
+     * @return bool
+     */
     public function endOutputBuffering()
     {
         return ob_end_clean();
@@ -124,6 +134,13 @@ class SystemFacade
      */
     public function setHttpResponseCode($httpCode)
     {
+        if (!headers_sent()) {
+            // Ensure that no 'location' header is present as otherwise this
+            // will override the HTTP code being set here, and mask the
+            // expected error page.
+            header_remove('location');
+        }
+
         return http_response_code($httpCode);
     }
 

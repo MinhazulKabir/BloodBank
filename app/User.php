@@ -1,59 +1,71 @@
 <?php
+
 namespace App;
 
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Auth\Notifications\ResetPassword;
-use Hash;
+use Illuminate\Support\Facades\Hash;
 
 /**
- * Class User
- *
- * @package App
+ * @property int $id
  * @property string $name
  * @property string $email
  * @property string $password
- * @property string $role
- * @property string $remember_token
-*/
+ * @property int|null $role_id
+ */
 class User extends Authenticatable
 {
-    use Notifiable;
+    use HasFactory, Notifiable;
+
+    public const ROLE_ADMIN = 1;
+    public const ROLE_USER = 2;
+
     protected $fillable = ['name', 'email', 'password', 'remember_token', 'role_id'];
+
     protected $hidden = ['password', 'remember_token'];
-    
-    
-    
-    /**
-     * Hash password
-     * @param $input
-     */
-    public function setPasswordAttribute($input)
-    {
-        if ($input)
-            $this->attributes['password'] = app('hash')->needsRehash($input) ? Hash::make($input) : $input;
-    }
-    
 
     /**
-     * Set to null if empty
-     * @param $input
+     * Hash non-empty passwords automatically when assigned.
      */
-    public function setRoleIdAttribute($input)
+    public function setPasswordAttribute(?string $input): void
     {
-        $this->attributes['role_id'] = $input ? $input : null;
+        if ($input !== null && $input !== '') {
+            $this->attributes['password'] = Hash::needsRehash($input) ? Hash::make($input) : $input;
+        }
     }
-    
+
+    /**
+     * Store null instead of an empty string for role_id.
+     */
+    public function setRoleIdAttribute($input): void
+    {
+        $this->attributes['role_id'] = $input ? (int) $input : null;
+    }
+
     public function role()
     {
         return $this->belongsTo(Role::class, 'role_id');
     }
-    
-    
-    
 
-    public function sendPasswordResetNotification($token)
+    public function profiles()
     {
-       $this->notify(new ResetPassword($token));
+        return $this->hasMany(Profile::class, 'user_id');
+    }
+
+    public function blogs()
+    {
+        return $this->hasMany(Blog::class, 'user_id');
+    }
+
+    public function isAdmin(): bool
+    {
+        return (int) $this->role_id === self::ROLE_ADMIN;
+    }
+
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new ResetPassword($token));
     }
 }

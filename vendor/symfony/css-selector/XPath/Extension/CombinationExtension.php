@@ -25,59 +25,63 @@ use Symfony\Component\CssSelector\XPath\XPathExpr;
  */
 class CombinationExtension extends AbstractExtension
 {
-    /**
-     * {@inheritdoc}
-     */
     public function getCombinationTranslators(): array
     {
-        return array(
-            ' ' => array($this, 'translateDescendant'),
-            '>' => array($this, 'translateChild'),
-            '+' => array($this, 'translateDirectAdjacent'),
-            '~' => array($this, 'translateIndirectAdjacent'),
-        );
+        return [
+            ' ' => $this->translateDescendant(...),
+            '>' => $this->translateChild(...),
+            '+' => $this->translateDirectAdjacent(...),
+            '~' => $this->translateIndirectAdjacent(...),
+        ];
     }
 
-    /**
-     * @return XPathExpr
-     */
     public function translateDescendant(XPathExpr $xpath, XPathExpr $combinedXpath): XPathExpr
     {
         return $xpath->join('/descendant-or-self::*/', $combinedXpath);
     }
 
-    /**
-     * @return XPathExpr
-     */
-    public function translateChild(XPathExpr $xpath, XPathExpr $combinedXpath)
+    public function translateChild(XPathExpr $xpath, XPathExpr $combinedXpath): XPathExpr
     {
         return $xpath->join('/', $combinedXpath);
     }
 
-    /**
-     * @return XPathExpr
-     */
-    public function translateDirectAdjacent(XPathExpr $xpath, XPathExpr $combinedXpath)
+    public function translateDirectAdjacent(XPathExpr $xpath, XPathExpr $combinedXpath): XPathExpr
     {
-        return $xpath
-            ->join('/following-sibling::', $combinedXpath)
-            ->addNameTest()
-            ->addCondition('position() = 1');
+        $combinedXpath = $this->positionsToSiblings($combinedXpath);
+
+        // position() and last() are evaluated on the following-sibling step, keep it
+        if (preg_match('/\b(?:position|last)\(\)/', $combinedXpath->getCondition())) {
+            return $xpath
+                ->join('/following-sibling::', $combinedXpath)
+                ->addNameTest()
+                ->addCondition('position() = 1');
+        }
+
+        // libxml stops at the first sibling only when [1] is the last predicate of the step
+        return $xpath->join('/following-sibling::*[1]/self::', $combinedXpath);
     }
 
-    /**
-     * @return XPathExpr
-     */
-    public function translateIndirectAdjacent(XPathExpr $xpath, XPathExpr $combinedXpath)
+    public function translateIndirectAdjacent(XPathExpr $xpath, XPathExpr $combinedXpath): XPathExpr
     {
-        return $xpath->join('/following-sibling::', $combinedXpath);
+        return $xpath->join('/following-sibling::', $this->positionsToSiblings($combinedXpath));
     }
 
-    /**
-     * {@inheritdoc}
-     */
-    public function getName()
+    public function getName(): string
     {
         return 'combination';
+    }
+
+    /**
+     * Replaces position() and last() by tests on the siblings.
+     *
+     * On the following-sibling axis, position() and last() don't count the preceding siblings.
+     */
+    private function positionsToSiblings(XPathExpr $xpath): XPathExpr
+    {
+        if (!str_starts_with($xpath, '*/')) {
+            return $xpath;
+        }
+
+        return new XPathExpr('', $xpath->getElement(), XPathExpr::positionsToSiblings($xpath->getCondition(), $xpath->getElement()));
     }
 }

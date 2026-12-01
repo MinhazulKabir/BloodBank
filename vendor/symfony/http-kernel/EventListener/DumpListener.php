@@ -12,9 +12,11 @@
 namespace Symfony\Component\HttpKernel\EventListener;
 
 use Symfony\Component\Console\ConsoleEvents;
+use Symfony\Component\Console\Event\ConsoleCommandEvent;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\VarDumper\Cloner\ClonerInterface;
 use Symfony\Component\VarDumper\Dumper\DataDumperInterface;
+use Symfony\Component\VarDumper\Server\Connection;
 use Symfony\Component\VarDumper\VarDumper;
 
 /**
@@ -24,32 +26,49 @@ use Symfony\Component\VarDumper\VarDumper;
  */
 class DumpListener implements EventSubscriberInterface
 {
-    private $cloner;
-    private $dumper;
-
-    public function __construct(ClonerInterface $cloner, DataDumperInterface $dumper)
-    {
-        $this->cloner = $cloner;
-        $this->dumper = $dumper;
+    /**
+     * @param ?DataDumperInterface $profilerDumper The dumper to use when CLI profiling is enabled.
+     *                                             If null, the default $dumper will be used instead.
+     */
+    public function __construct(
+        private ClonerInterface $cloner,
+        private DataDumperInterface $dumper,
+        private ?Connection $connection = null,
+        private ?DataDumperInterface $profilerDumper = null,
+    ) {
     }
 
-    public function configure()
+    /**
+     * @param ?ConsoleCommandEvent $event
+     */
+    public function configure(/* ?ConsoleCommandEvent $event = null */): void
     {
-        $cloner = $this->cloner;
-        $dumper = $this->dumper;
+        $event = 1 <= \func_num_args() ? func_get_arg(0) : null;
+        $input = $event?->getInput();
 
-        VarDumper::setHandler(function ($var) use ($cloner, $dumper) {
-            $dumper->dump($cloner->cloneVar($var));
+        $cloner = $this->cloner;
+        $dumper = !$this->profilerDumper || !$input?->hasOption('profile') || !$input?->getOption('profile') ? $this->dumper : $this->profilerDumper;
+        $connection = $this->connection;
+
+        VarDumper::setHandler(static function ($var, ?string $label = null) use ($cloner, $dumper, $connection) {
+            $data = $cloner->cloneVar($var);
+            if (null !== $label) {
+                $data = $data->withContext(['label' => $label]);
+            }
+
+            if (!$connection || !$connection->write($data)) {
+                $dumper->dump($data);
+            }
         });
     }
 
-    public static function getSubscribedEvents()
+    public static function getSubscribedEvents(): array
     {
         if (!class_exists(ConsoleEvents::class)) {
-            return array();
+            return [];
         }
 
         // Register early to have a working dump() as early as possible
-        return array(ConsoleEvents::COMMAND => array('configure', 1024));
+        return [ConsoleEvents::COMMAND => ['configure', 1024]];
     }
 }

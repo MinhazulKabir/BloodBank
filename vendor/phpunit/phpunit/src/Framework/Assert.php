@@ -1,4 +1,4 @@
-<?php
+<?php declare(strict_types=1);
 /*
  * This file is part of PHPUnit.
  *
@@ -9,16 +9,19 @@
  */
 namespace PHPUnit\Framework;
 
+use function array_combine;
+use function array_intersect_key;
+use function class_exists;
+use function count;
+use function file_get_contents;
+use function interface_exists;
+use function is_bool;
 use ArrayAccess;
 use Countable;
-use DOMDocument;
-use DOMElement;
+use Generator;
+use PHPUnit\Event;
 use PHPUnit\Framework\Constraint\ArrayHasKey;
-use PHPUnit\Framework\Constraint\ArraySubset;
-use PHPUnit\Framework\Constraint\Attribute;
 use PHPUnit\Framework\Constraint\Callback;
-use PHPUnit\Framework\Constraint\ClassHasAttribute;
-use PHPUnit\Framework\Constraint\ClassHasStaticAttribute;
 use PHPUnit\Framework\Constraint\Constraint;
 use PHPUnit\Framework\Constraint\Count;
 use PHPUnit\Framework\Constraint\DirectoryExists;
@@ -27,12 +30,16 @@ use PHPUnit\Framework\Constraint\GreaterThan;
 use PHPUnit\Framework\Constraint\IsAnything;
 use PHPUnit\Framework\Constraint\IsEmpty;
 use PHPUnit\Framework\Constraint\IsEqual;
+use PHPUnit\Framework\Constraint\IsEqualCanonicalizing;
+use PHPUnit\Framework\Constraint\IsEqualIgnoringCase;
+use PHPUnit\Framework\Constraint\IsEqualWithDelta;
 use PHPUnit\Framework\Constraint\IsFalse;
 use PHPUnit\Framework\Constraint\IsFinite;
 use PHPUnit\Framework\Constraint\IsIdentical;
 use PHPUnit\Framework\Constraint\IsInfinite;
 use PHPUnit\Framework\Constraint\IsInstanceOf;
 use PHPUnit\Framework\Constraint\IsJson;
+use PHPUnit\Framework\Constraint\IsList;
 use PHPUnit\Framework\Constraint\IsNan;
 use PHPUnit\Framework\Constraint\IsNull;
 use PHPUnit\Framework\Constraint\IsReadable;
@@ -45,517 +52,1035 @@ use PHPUnit\Framework\Constraint\LogicalAnd;
 use PHPUnit\Framework\Constraint\LogicalNot;
 use PHPUnit\Framework\Constraint\LogicalOr;
 use PHPUnit\Framework\Constraint\LogicalXor;
-use PHPUnit\Framework\Constraint\ObjectHasAttribute;
+use PHPUnit\Framework\Constraint\ObjectEquals;
+use PHPUnit\Framework\Constraint\ObjectHasProperty;
 use PHPUnit\Framework\Constraint\RegularExpression;
 use PHPUnit\Framework\Constraint\SameSize;
 use PHPUnit\Framework\Constraint\StringContains;
 use PHPUnit\Framework\Constraint\StringEndsWith;
+use PHPUnit\Framework\Constraint\StringEqualsStringIgnoringLineEndings;
 use PHPUnit\Framework\Constraint\StringMatchesFormatDescription;
 use PHPUnit\Framework\Constraint\StringStartsWith;
-use PHPUnit\Framework\Constraint\TraversableContains;
+use PHPUnit\Framework\Constraint\TraversableContainsEqual;
+use PHPUnit\Framework\Constraint\TraversableContainsIdentical;
 use PHPUnit\Framework\Constraint\TraversableContainsOnly;
-use PHPUnit\Util\InvalidArgumentHelper;
-use PHPUnit\Util\Type;
-use PHPUnit\Util\Xml;
-use ReflectionClass;
-use ReflectionException;
-use ReflectionObject;
-use ReflectionProperty;
-use Traversable;
+use PHPUnit\Util\Xml\Loader as XmlLoader;
+use PHPUnit\Util\Xml\XmlException;
 
 /**
- * A set of assertion methods.
+ * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
  */
 abstract class Assert
 {
+    private static int $count = 0;
+
     /**
-     * @var int
+     * Asserts that two arrays are equal while only considering a list of keys.
+     *
+     * @param array<mixed>              $expected
+     * @param array<mixed>              $actual
+     * @param non-empty-list<array-key> $keysToBeConsidered
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
      */
-    private static $count = 0;
+    final public static function assertArrayIsEqualToArrayOnlyConsideringListOfKeys(array $expected, array $actual, array $keysToBeConsidered, string $message = ''): void
+    {
+        $filteredExpected = [];
+
+        foreach ($keysToBeConsidered as $key) {
+            if (isset($expected[$key])) {
+                $filteredExpected[$key] = $expected[$key];
+            }
+        }
+
+        $filteredActual = [];
+
+        foreach ($keysToBeConsidered as $key) {
+            if (isset($actual[$key])) {
+                $filteredActual[$key] = $actual[$key];
+            }
+        }
+
+        self::assertEquals($filteredExpected, $filteredActual, $message);
+    }
+
+    /**
+     * Asserts that two arrays are equal while ignoring a list of keys.
+     *
+     * @param array<mixed>              $expected
+     * @param array<mixed>              $actual
+     * @param non-empty-list<array-key> $keysToBeIgnored
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     */
+    final public static function assertArrayIsEqualToArrayIgnoringListOfKeys(array $expected, array $actual, array $keysToBeIgnored, string $message = ''): void
+    {
+        foreach ($keysToBeIgnored as $key) {
+            unset($expected[$key], $actual[$key]);
+        }
+
+        self::assertEquals($expected, $actual, $message);
+    }
+
+    /**
+     * Asserts that two arrays are identical while only considering a list of keys.
+     *
+     * @param array<mixed>              $expected
+     * @param array<mixed>              $actual
+     * @param non-empty-list<array-key> $keysToBeConsidered
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     */
+    final public static function assertArrayIsIdenticalToArrayOnlyConsideringListOfKeys(array $expected, array $actual, array $keysToBeConsidered, string $message = ''): void
+    {
+        $keysToBeConsidered = array_combine($keysToBeConsidered, $keysToBeConsidered);
+        $expected           = array_intersect_key($expected, $keysToBeConsidered);
+        $actual             = array_intersect_key($actual, $keysToBeConsidered);
+
+        self::assertSame($expected, $actual, $message);
+    }
+
+    /**
+     * Asserts that two arrays are equal while ignoring a list of keys.
+     *
+     * @param array<mixed>              $expected
+     * @param array<mixed>              $actual
+     * @param non-empty-list<array-key> $keysToBeIgnored
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     */
+    final public static function assertArrayIsIdenticalToArrayIgnoringListOfKeys(array $expected, array $actual, array $keysToBeIgnored, string $message = ''): void
+    {
+        foreach ($keysToBeIgnored as $key) {
+            unset($expected[$key], $actual[$key]);
+        }
+
+        self::assertSame($expected, $actual, $message);
+    }
 
     /**
      * Asserts that an array has a specified key.
      *
-     * @param int|string        $key
-     * @param array|ArrayAccess $array
+     * @param array<mixed>|ArrayAccess<array-key, mixed> $array
      *
+     * @throws Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertArrayHasKey($key, $array, string $message = ''): void
+    final public static function assertArrayHasKey(mixed $key, array|ArrayAccess $array, string $message = ''): void
     {
-        if (!(\is_int($key) || \is_string($key))) {
-            throw InvalidArgumentHelper::factory(
-                1,
-                'integer or string'
-            );
-        }
-
-        if (!(\is_array($array) || $array instanceof ArrayAccess)) {
-            throw InvalidArgumentHelper::factory(
-                2,
-                'array or ArrayAccess'
-            );
-        }
-
         $constraint = new ArrayHasKey($key);
 
-        static::assertThat($array, $constraint, $message);
-    }
-
-    /**
-     * Asserts that an array has a specified subset.
-     *
-     * @param array|ArrayAccess $subset
-     * @param array|ArrayAccess $array
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertArraySubset($subset, $array, bool $checkForObjectIdentity = false, string $message = ''): void
-    {
-        if (!(\is_array($subset) || $subset instanceof ArrayAccess)) {
-            throw InvalidArgumentHelper::factory(
-                1,
-                'array or ArrayAccess'
-            );
-        }
-
-        if (!(\is_array($array) || $array instanceof ArrayAccess)) {
-            throw InvalidArgumentHelper::factory(
-                2,
-                'array or ArrayAccess'
-            );
-        }
-
-        $constraint = new ArraySubset($subset, $checkForObjectIdentity);
-
-        static::assertThat($array, $constraint, $message);
+        self::assertThat($array, $constraint, $message);
     }
 
     /**
      * Asserts that an array does not have a specified key.
      *
-     * @param int|string        $key
-     * @param array|ArrayAccess $array
+     * @param array<mixed>|ArrayAccess<array-key, mixed> $array
      *
+     * @throws Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertArrayNotHasKey($key, $array, string $message = ''): void
+    final public static function assertArrayNotHasKey(mixed $key, array|ArrayAccess $array, string $message = ''): void
     {
-        if (!(\is_int($key) || \is_string($key))) {
-            throw InvalidArgumentHelper::factory(
-                1,
-                'integer or string'
-            );
-        }
-
-        if (!(\is_array($array) || $array instanceof ArrayAccess)) {
-            throw InvalidArgumentHelper::factory(
-                2,
-                'array or ArrayAccess'
-            );
-        }
-
         $constraint = new LogicalNot(
-            new ArrayHasKey($key)
+            new ArrayHasKey($key),
         );
 
-        static::assertThat($array, $constraint, $message);
+        self::assertThat($array, $constraint, $message);
+    }
+
+    /**
+     * @phpstan-assert list<mixed> $array
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertIsList(mixed $array, string $message = ''): void
+    {
+        self::assertThat(
+            $array,
+            new IsList,
+            $message,
+        );
     }
 
     /**
      * Asserts that a haystack contains a needle.
      *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertContains($needle, $haystack, string $message = '', bool $ignoreCase = false, bool $checkForObjectIdentity = true, bool $checkForNonObjectIdentity = false): void
+    final public static function assertContains(mixed $needle, iterable $haystack, string $message = ''): void
     {
-        if (\is_array($haystack) ||
-            (\is_object($haystack) && $haystack instanceof Traversable)) {
-            $constraint = new TraversableContains(
-                $needle,
-                $checkForObjectIdentity,
-                $checkForNonObjectIdentity
-            );
-        } elseif (\is_string($haystack)) {
-            if (!\is_string($needle)) {
-                throw InvalidArgumentHelper::factory(
-                    1,
-                    'string'
-                );
-            }
+        $constraint = new TraversableContainsIdentical($needle);
 
-            $constraint = new StringContains(
-                $needle,
-                $ignoreCase
-            );
-        } else {
-            throw InvalidArgumentHelper::factory(
-                2,
-                'array, traversable or string'
-            );
-        }
-
-        static::assertThat($haystack, $constraint, $message);
+        self::assertThat($haystack, $constraint, $message);
     }
 
     /**
-     * Asserts that a haystack that is stored in a static attribute of a class
-     * or an attribute of an object contains a needle.
-     *
-     * @param object|string $haystackClassOrObject
+     * @param iterable<mixed> $haystack
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertAttributeContains($needle, string $haystackAttributeName, $haystackClassOrObject, string $message = '', bool $ignoreCase = false, bool $checkForObjectIdentity = true, bool $checkForNonObjectIdentity = false): void
+    final public static function assertContainsEquals(mixed $needle, iterable $haystack, string $message = ''): void
     {
-        static::assertContains(
-            $needle,
-            static::readAttribute($haystackClassOrObject, $haystackAttributeName),
-            $message,
-            $ignoreCase,
-            $checkForObjectIdentity,
-            $checkForNonObjectIdentity
-        );
+        $constraint = new TraversableContainsEqual($needle);
+
+        self::assertThat($haystack, $constraint, $message);
     }
 
     /**
      * Asserts that a haystack does not contain a needle.
      *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertNotContains($needle, $haystack, string $message = '', bool $ignoreCase = false, bool $checkForObjectIdentity = true, bool $checkForNonObjectIdentity = false): void
+    final public static function assertNotContains(mixed $needle, iterable $haystack, string $message = ''): void
     {
-        if (\is_array($haystack) ||
-            (\is_object($haystack) && $haystack instanceof Traversable)) {
-            $constraint = new LogicalNot(
-                new TraversableContains(
-                    $needle,
-                    $checkForObjectIdentity,
-                    $checkForNonObjectIdentity
-                )
-            );
-        } elseif (\is_string($haystack)) {
-            if (!\is_string($needle)) {
-                throw InvalidArgumentHelper::factory(
-                    1,
-                    'string'
-                );
-            }
+        $constraint = new LogicalNot(
+            new TraversableContainsIdentical($needle),
+        );
 
-            $constraint = new LogicalNot(
-                new StringContains(
-                    $needle,
-                    $ignoreCase
-                )
-            );
-        } else {
-            throw InvalidArgumentHelper::factory(
-                2,
-                'array, traversable or string'
-            );
-        }
-
-        static::assertThat($haystack, $constraint, $message);
+        self::assertThat($haystack, $constraint, $message);
     }
 
     /**
-     * Asserts that a haystack that is stored in a static attribute of a class
-     * or an attribute of an object does not contain a needle.
-     *
-     * @param object|string $haystackClassOrObject
+     * @param iterable<mixed> $haystack
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertAttributeNotContains($needle, string $haystackAttributeName, $haystackClassOrObject, string $message = '', bool $ignoreCase = false, bool $checkForObjectIdentity = true, bool $checkForNonObjectIdentity = false): void
+    final public static function assertNotContainsEquals(mixed $needle, iterable $haystack, string $message = ''): void
     {
-        static::assertNotContains(
-            $needle,
-            static::readAttribute($haystackClassOrObject, $haystackAttributeName),
-            $message,
-            $ignoreCase,
-            $checkForObjectIdentity,
-            $checkForNonObjectIdentity
-        );
+        $constraint = new LogicalNot(new TraversableContainsEqual($needle));
+
+        self::assertThat($haystack, $constraint, $message);
     }
 
     /**
      * Asserts that a haystack contains only values of a given type.
      *
-     * @param null|bool $isNativeType
+     * @param 'array'|'bool'|'boolean'|'callable'|'double'|'float'|'int'|'integer'|'iterable'|'null'|'numeric'|'object'|'real'|'resource (closed)'|'resource'|'scalar'|'string' $type
+     * @param iterable<mixed>                                                                                                                                                   $haystack
      *
+     * @throws Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     *
+     * @deprecated https://github.com/sebastianbergmann/phpunit/issues/6055
      */
-    public static function assertContainsOnly(string $type, iterable $haystack, ?bool $isNativeType = null, string $message = ''): void
+    final public static function assertContainsOnly(string $type, iterable $haystack, ?bool $isNativeType = null, string $message = ''): void
     {
         if ($isNativeType === null) {
-            $isNativeType = Type::isType($type);
+            $isNativeType = self::isNativeType($type);
         }
 
-        static::assertThat(
+        self::assertThat(
             $haystack,
             new TraversableContainsOnly(
                 $type,
-                $isNativeType
+                $isNativeType,
             ),
-            $message
+            $message,
         );
     }
 
     /**
-     * Asserts that a haystack contains only instances of a given class name.
+     * Asserts that a haystack contains only values of type array.
+     *
+     * @phpstan-assert iterable<array<mixed>> $haystack
+     *
+     * @param iterable<mixed> $haystack
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertContainsOnlyInstancesOf(string $className, iterable $haystack, string $message = ''): void
+    final public static function assertContainsOnlyArray(iterable $haystack, string $message = ''): void
     {
-        static::assertThat(
+        self::assertThat(
+            $haystack,
+            new TraversableContainsOnly(
+                NativeType::Array->value,
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack contains only values of type bool.
+     *
+     * @phpstan-assert iterable<bool> $haystack
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsOnlyBool(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new TraversableContainsOnly(
+                NativeType::Bool->value,
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack contains only values of type callable.
+     *
+     * @phpstan-assert iterable<callable> $haystack
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsOnlyCallable(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new TraversableContainsOnly(
+                NativeType::Callable->value,
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack contains only values of type float.
+     *
+     * @phpstan-assert iterable<float> $haystack
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsOnlyFloat(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new TraversableContainsOnly(
+                NativeType::Float->value,
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack contains only values of type int.
+     *
+     * @phpstan-assert iterable<int> $haystack
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsOnlyInt(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new TraversableContainsOnly(
+                NativeType::Int->value,
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack contains only values of type iterable.
+     *
+     * @phpstan-assert iterable<iterable<mixed>> $haystack
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsOnlyIterable(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new TraversableContainsOnly(
+                NativeType::Iterable->value,
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack contains only values of type null.
+     *
+     * @phpstan-assert iterable<null> $haystack
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsOnlyNull(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new TraversableContainsOnly(
+                NativeType::Null->value,
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack contains only values of type numeric.
+     *
+     * @phpstan-assert iterable<numeric> $haystack
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsOnlyNumeric(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new TraversableContainsOnly(
+                NativeType::Numeric->value,
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack contains only values of type object.
+     *
+     * @phpstan-assert iterable<object> $haystack
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsOnlyObject(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new TraversableContainsOnly(
+                NativeType::Object->value,
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack contains only values of type resource.
+     *
+     * @phpstan-assert iterable<resource> $haystack
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsOnlyResource(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new TraversableContainsOnly(
+                NativeType::Resource->value,
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack contains only values of type closed resource.
+     *
+     * @phpstan-assert iterable<resource> $haystack
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsOnlyClosedResource(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new TraversableContainsOnly(
+                NativeType::ClosedResource->value,
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack contains only values of type scalar.
+     *
+     * @phpstan-assert iterable<scalar> $haystack
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsOnlyScalar(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new TraversableContainsOnly(
+                NativeType::Scalar->value,
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack contains only values of type string.
+     *
+     * @phpstan-assert iterable<string> $haystack
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsOnlyString(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new TraversableContainsOnly(
+                NativeType::String->value,
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack contains only instances of a specified interface or class name.
+     *
+     * @template T
+     *
+     * @phpstan-assert iterable<T> $haystack
+     *
+     * @param class-string<T> $className
+     * @param iterable<mixed> $haystack
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsOnlyInstancesOf(string $className, iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
             $haystack,
             new TraversableContainsOnly(
                 $className,
-                false
+                false,
             ),
-            $message
-        );
-    }
-
-    /**
-     * Asserts that a haystack that is stored in a static attribute of a class
-     * or an attribute of an object contains only values of a given type.
-     *
-     * @param object|string $haystackClassOrObject
-     * @param bool          $isNativeType
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertAttributeContainsOnly(string $type, string $haystackAttributeName, $haystackClassOrObject, ?bool $isNativeType = null, string $message = ''): void
-    {
-        static::assertContainsOnly(
-            $type,
-            static::readAttribute($haystackClassOrObject, $haystackAttributeName),
-            $isNativeType,
-            $message
+            $message,
         );
     }
 
     /**
      * Asserts that a haystack does not contain only values of a given type.
      *
-     * @param null|bool $isNativeType
+     * @param 'array'|'bool'|'boolean'|'callable'|'double'|'float'|'int'|'integer'|'iterable'|'null'|'numeric'|'object'|'real'|'resource (closed)'|'resource'|'scalar'|'string' $type
+     * @param iterable<mixed>                                                                                                                                                   $haystack
      *
+     * @throws Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     *
+     * @deprecated https://github.com/sebastianbergmann/phpunit/issues/6055
      */
-    public static function assertNotContainsOnly(string $type, iterable $haystack, ?bool $isNativeType = null, string $message = ''): void
+    final public static function assertNotContainsOnly(string $type, iterable $haystack, ?bool $isNativeType = null, string $message = ''): void
     {
         if ($isNativeType === null) {
-            $isNativeType = Type::isType($type);
+            $isNativeType = self::isNativeType($type);
         }
 
-        static::assertThat(
+        self::assertThat(
             $haystack,
             new LogicalNot(
                 new TraversableContainsOnly(
                     $type,
-                    $isNativeType
-                )
+                    $isNativeType,
+                ),
             ),
-            $message
+            $message,
         );
     }
 
     /**
-     * Asserts that a haystack that is stored in a static attribute of a class
-     * or an attribute of an object does not contain only values of a given
-     * type.
+     * Asserts that a haystack does not contain only values of type array.
      *
-     * @param object|string $haystackClassOrObject
-     * @param bool          $isNativeType
+     * @param iterable<mixed> $haystack
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertAttributeNotContainsOnly(string $type, string $haystackAttributeName, $haystackClassOrObject, ?bool $isNativeType = null, string $message = ''): void
+    final public static function assertContainsNotOnlyArray(iterable $haystack, string $message = ''): void
     {
-        static::assertNotContainsOnly(
-            $type,
-            static::readAttribute($haystackClassOrObject, $haystackAttributeName),
-            $isNativeType,
-            $message
+        self::assertThat(
+            $haystack,
+            new LogicalNot(
+                new TraversableContainsOnly(
+                    NativeType::Array->value,
+                ),
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack does not contain only values of type bool.
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsNotOnlyBool(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new LogicalNot(
+                new TraversableContainsOnly(
+                    NativeType::Bool->value,
+                ),
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack does not contain only values of type callable.
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsNotOnlyCallable(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new LogicalNot(
+                new TraversableContainsOnly(
+                    NativeType::Callable->value,
+                ),
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack does not contain only values of type float.
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsNotOnlyFloat(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new LogicalNot(
+                new TraversableContainsOnly(
+                    NativeType::Float->value,
+                ),
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack does not contain only values of type int.
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsNotOnlyInt(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new LogicalNot(
+                new TraversableContainsOnly(
+                    NativeType::Int->value,
+                ),
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack does not contain only values of type iterable.
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsNotOnlyIterable(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new LogicalNot(
+                new TraversableContainsOnly(
+                    NativeType::Iterable->value,
+                ),
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack does not contain only values of type null.
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsNotOnlyNull(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new LogicalNot(
+                new TraversableContainsOnly(
+                    NativeType::Null->value,
+                ),
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack does not contain only values of type numeric.
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsNotOnlyNumeric(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new LogicalNot(
+                new TraversableContainsOnly(
+                    NativeType::Numeric->value,
+                ),
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack does not contain only values of type object.
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsNotOnlyObject(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new LogicalNot(
+                new TraversableContainsOnly(
+                    NativeType::Object->value,
+                ),
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack does not contain only values of type resource.
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsNotOnlyResource(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new LogicalNot(
+                new TraversableContainsOnly(
+                    NativeType::Resource->value,
+                ),
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack does not contain only values of type closed resource.
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsNotOnlyClosedResource(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new LogicalNot(
+                new TraversableContainsOnly(
+                    NativeType::ClosedResource->value,
+                ),
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack does not contain only values of type scalar.
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsNotOnlyScalar(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new LogicalNot(
+                new TraversableContainsOnly(
+                    NativeType::Scalar->value,
+                ),
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack does not contain only values of type string.
+     *
+     * @param iterable<mixed> $haystack
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsNotOnlyString(iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new LogicalNot(
+                new TraversableContainsOnly(
+                    NativeType::String->value,
+                ),
+            ),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a haystack does not contain only instances of a specified interface or class name.
+     *
+     * @param class-string    $className
+     * @param iterable<mixed> $haystack
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     */
+    final public static function assertContainsNotOnlyInstancesOf(string $className, iterable $haystack, string $message = ''): void
+    {
+        self::assertThat(
+            $haystack,
+            new LogicalNot(
+                new TraversableContainsOnly(
+                    $className,
+                    false,
+                ),
+            ),
+            $message,
         );
     }
 
     /**
      * Asserts the number of elements of an array, Countable or Traversable.
      *
-     * @param Countable|iterable $haystack
+     * @param Countable|iterable<mixed> $haystack
      *
+     * @throws Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @throws GeneratorNotSupportedException
      */
-    public static function assertCount(int $expectedCount, $haystack, string $message = ''): void
+    final public static function assertCount(int $expectedCount, Countable|iterable $haystack, string $message = ''): void
     {
-        if (!$haystack instanceof Countable && !\is_iterable($haystack)) {
-            throw InvalidArgumentHelper::factory(2, 'countable or iterable');
+        if ($haystack instanceof Generator) {
+            throw GeneratorNotSupportedException::fromParameterName('$haystack');
         }
 
-        static::assertThat(
+        self::assertThat(
             $haystack,
             new Count($expectedCount),
-            $message
-        );
-    }
-
-    /**
-     * Asserts the number of elements of an array, Countable or Traversable
-     * that is stored in an attribute.
-     *
-     * @param object|string $haystackClassOrObject
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertAttributeCount(int $expectedCount, string $haystackAttributeName, $haystackClassOrObject, string $message = ''): void
-    {
-        static::assertCount(
-            $expectedCount,
-            static::readAttribute($haystackClassOrObject, $haystackAttributeName),
-            $message
+            $message,
         );
     }
 
     /**
      * Asserts the number of elements of an array, Countable or Traversable.
      *
-     * @param Countable|iterable $haystack
+     * @param Countable|iterable<mixed> $haystack
      *
+     * @throws Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @throws GeneratorNotSupportedException
      */
-    public static function assertNotCount(int $expectedCount, $haystack, string $message = ''): void
+    final public static function assertNotCount(int $expectedCount, Countable|iterable $haystack, string $message = ''): void
     {
-        if (!$haystack instanceof Countable && !\is_iterable($haystack)) {
-            throw InvalidArgumentHelper::factory(2, 'countable or iterable');
+        if ($haystack instanceof Generator) {
+            throw GeneratorNotSupportedException::fromParameterName('$haystack');
         }
 
         $constraint = new LogicalNot(
-            new Count($expectedCount)
+            new Count($expectedCount),
         );
 
-        static::assertThat($haystack, $constraint, $message);
-    }
-
-    /**
-     * Asserts the number of elements of an array, Countable or Traversable
-     * that is stored in an attribute.
-     *
-     * @param object|string $haystackClassOrObject
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertAttributeNotCount(int $expectedCount, string $haystackAttributeName, $haystackClassOrObject, string $message = ''): void
-    {
-        static::assertNotCount(
-            $expectedCount,
-            static::readAttribute($haystackClassOrObject, $haystackAttributeName),
-            $message
-        );
+        self::assertThat($haystack, $constraint, $message);
     }
 
     /**
      * Asserts that two variables are equal.
      *
+     * Comparison is performed using the == operator (loose comparison) and may be performed by a type-specific comparator which may apply type coercion.
+     *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertEquals($expected, $actual, string $message = '', float $delta = 0.0, int $maxDepth = 10, bool $canonicalize = false, bool $ignoreCase = false): void
+    final public static function assertEquals(mixed $expected, mixed $actual, string $message = ''): void
     {
-        $constraint = new IsEqual(
-            $expected,
-            $delta,
-            $maxDepth,
-            $canonicalize,
-            $ignoreCase
-        );
+        $constraint = new IsEqual($expected);
 
-        static::assertThat($actual, $constraint, $message);
+        self::assertThat($actual, $constraint, $message);
     }
 
     /**
-     * Asserts that a variable is equal to an attribute of an object.
+     * Asserts that two variables are equal (canonicalizing).
      *
-     * @param object|string $actualClassOrObject
+     * Comparison is performed using the == operator (loose comparison) and may be performed by a type-specific comparator which may apply type coercion.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertAttributeEquals($expected, string $actualAttributeName, $actualClassOrObject, string $message = '', float $delta = 0.0, int $maxDepth = 10, bool $canonicalize = false, bool $ignoreCase = false): void
+    final public static function assertEqualsCanonicalizing(mixed $expected, mixed $actual, string $message = ''): void
     {
-        static::assertEquals(
+        $constraint = new IsEqualCanonicalizing($expected);
+
+        self::assertThat($actual, $constraint, $message);
+    }
+
+    /**
+     * Asserts that two variables are equal (ignoring case).
+     *
+     * Comparison is performed using the == operator (loose comparison) and may be performed by a type-specific comparator which may apply type coercion.
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertEqualsIgnoringCase(mixed $expected, mixed $actual, string $message = ''): void
+    {
+        $constraint = new IsEqualIgnoringCase($expected);
+
+        self::assertThat($actual, $constraint, $message);
+    }
+
+    /**
+     * Asserts that two variables are equal (with delta).
+     *
+     * Comparison is performed using the == operator (loose comparison) and may be performed by a type-specific comparator which may apply type coercion.
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertEqualsWithDelta(mixed $expected, mixed $actual, float $delta, string $message = ''): void
+    {
+        $constraint = new IsEqualWithDelta(
             $expected,
-            static::readAttribute($actualClassOrObject, $actualAttributeName),
-            $message,
             $delta,
-            $maxDepth,
-            $canonicalize,
-            $ignoreCase
         );
+
+        self::assertThat($actual, $constraint, $message);
     }
 
     /**
      * Asserts that two variables are not equal.
      *
-     * @param float $delta
-     * @param int   $maxDepth
-     * @param bool  $canonicalize
-     * @param bool  $ignoreCase
+     * Comparison is performed using the == operator (loose comparison) and may be performed by a type-specific comparator which may apply type coercion.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertNotEquals($expected, $actual, string $message = '', $delta = 0.0, $maxDepth = 10, $canonicalize = false, $ignoreCase = false): void
+    final public static function assertNotEquals(mixed $expected, mixed $actual, string $message = ''): void
     {
         $constraint = new LogicalNot(
-            new IsEqual(
-                $expected,
-                $delta,
-                $maxDepth,
-                $canonicalize,
-                $ignoreCase
-            )
+            new IsEqual($expected),
         );
 
-        static::assertThat($actual, $constraint, $message);
+        self::assertThat($actual, $constraint, $message);
     }
 
     /**
-     * Asserts that a variable is not equal to an attribute of an object.
+     * Asserts that two variables are not equal (canonicalizing).
      *
-     * @param object|string $actualClassOrObject
+     * Comparison is performed using the == operator (loose comparison) and may be performed by a type-specific comparator which may apply type coercion.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertAttributeNotEquals($expected, string $actualAttributeName, $actualClassOrObject, string $message = '', float $delta = 0.0, int $maxDepth = 10, bool $canonicalize = false, bool $ignoreCase = false): void
+    final public static function assertNotEqualsCanonicalizing(mixed $expected, mixed $actual, string $message = ''): void
     {
-        static::assertNotEquals(
-            $expected,
-            static::readAttribute($actualClassOrObject, $actualAttributeName),
+        $constraint = new LogicalNot(
+            new IsEqualCanonicalizing($expected),
+        );
+
+        self::assertThat($actual, $constraint, $message);
+    }
+
+    /**
+     * Asserts that two variables are not equal (ignoring case).
+     *
+     * Comparison is performed using the == operator (loose comparison) and may be performed by a type-specific comparator which may apply type coercion.
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertNotEqualsIgnoringCase(mixed $expected, mixed $actual, string $message = ''): void
+    {
+        $constraint = new LogicalNot(
+            new IsEqualIgnoringCase($expected),
+        );
+
+        self::assertThat($actual, $constraint, $message);
+    }
+
+    /**
+     * Asserts that two variables are not equal (with delta).
+     *
+     * Comparison is performed using the == operator (loose comparison) and may be performed by a type-specific comparator which may apply type coercion.
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertNotEqualsWithDelta(mixed $expected, mixed $actual, float $delta, string $message = ''): void
+    {
+        $constraint = new LogicalNot(
+            new IsEqualWithDelta(
+                $expected,
+                $delta,
+            ),
+        );
+
+        self::assertThat($actual, $constraint, $message);
+    }
+
+    /**
+     * @throws ExpectationFailedException
+     */
+    final public static function assertObjectEquals(object $expected, object $actual, string $method = 'equals', string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            self::objectEquals($expected, $method),
             $message,
-            $delta,
-            $maxDepth,
-            $canonicalize,
-            $ignoreCase
+        );
+    }
+
+    /**
+     * @throws ExpectationFailedException
+     */
+    final public static function assertObjectNotEquals(object $expected, object $actual, string $method = 'equals', string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            self::logicalNot(
+                self::objectEquals($expected, $method),
+            ),
+            $message,
         );
     }
 
@@ -563,115 +1088,53 @@ abstract class Assert
      * Asserts that a variable is empty.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @throws GeneratorNotSupportedException
      */
-    public static function assertEmpty($actual, string $message = ''): void
+    final public static function assertEmpty(mixed $actual, string $message = ''): void
     {
-        static::assertThat($actual, static::isEmpty(), $message);
-    }
+        if ($actual instanceof Generator) {
+            throw GeneratorNotSupportedException::fromParameterName('$actual');
+        }
 
-    /**
-     * Asserts that a static attribute of a class or an attribute of an object
-     * is empty.
-     *
-     * @param object|string $haystackClassOrObject
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertAttributeEmpty(string $haystackAttributeName, $haystackClassOrObject, string $message = ''): void
-    {
-        static::assertEmpty(
-            static::readAttribute($haystackClassOrObject, $haystackAttributeName),
-            $message
-        );
+        self::assertThat($actual, self::isEmpty(), $message);
     }
 
     /**
      * Asserts that a variable is not empty.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @throws GeneratorNotSupportedException
      */
-    public static function assertNotEmpty($actual, string $message = ''): void
+    final public static function assertNotEmpty(mixed $actual, string $message = ''): void
     {
-        static::assertThat($actual, static::logicalNot(static::isEmpty()), $message);
-    }
+        if ($actual instanceof Generator) {
+            throw GeneratorNotSupportedException::fromParameterName('$actual');
+        }
 
-    /**
-     * Asserts that a static attribute of a class or an attribute of an object
-     * is not empty.
-     *
-     * @param object|string $haystackClassOrObject
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertAttributeNotEmpty(string $haystackAttributeName, $haystackClassOrObject, string $message = ''): void
-    {
-        static::assertNotEmpty(
-            static::readAttribute($haystackClassOrObject, $haystackAttributeName),
-            $message
-        );
+        self::assertThat($actual, self::logicalNot(self::isEmpty()), $message);
     }
 
     /**
      * Asserts that a value is greater than another value.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertGreaterThan($expected, $actual, string $message = ''): void
+    final public static function assertGreaterThan(mixed $minimum, mixed $actual, string $message = ''): void
     {
-        static::assertThat($actual, static::greaterThan($expected), $message);
-    }
-
-    /**
-     * Asserts that an attribute is greater than another value.
-     *
-     * @param object|string $actualClassOrObject
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertAttributeGreaterThan($expected, string $actualAttributeName, $actualClassOrObject, string $message = ''): void
-    {
-        static::assertGreaterThan(
-            $expected,
-            static::readAttribute($actualClassOrObject, $actualAttributeName),
-            $message
-        );
+        self::assertThat($actual, self::greaterThan($minimum), $message);
     }
 
     /**
      * Asserts that a value is greater than or equal to another value.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertGreaterThanOrEqual($expected, $actual, string $message = ''): void
+    final public static function assertGreaterThanOrEqual(mixed $minimum, mixed $actual, string $message = ''): void
     {
-        static::assertThat(
+        self::assertThat(
             $actual,
-            static::greaterThanOrEqual($expected),
-            $message
-        );
-    }
-
-    /**
-     * Asserts that an attribute is greater than or equal to another value.
-     *
-     * @param object|string $actualClassOrObject
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertAttributeGreaterThanOrEqual($expected, string $actualAttributeName, $actualClassOrObject, string $message = ''): void
-    {
-        static::assertGreaterThanOrEqual(
-            $expected,
-            static::readAttribute($actualClassOrObject, $actualAttributeName),
-            $message
+            self::greaterThanOrEqual($minimum),
+            $message,
         );
     }
 
@@ -679,56 +1142,20 @@ abstract class Assert
      * Asserts that a value is smaller than another value.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertLessThan($expected, $actual, string $message = ''): void
+    final public static function assertLessThan(mixed $maximum, mixed $actual, string $message = ''): void
     {
-        static::assertThat($actual, static::lessThan($expected), $message);
-    }
-
-    /**
-     * Asserts that an attribute is smaller than another value.
-     *
-     * @param object|string $actualClassOrObject
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertAttributeLessThan($expected, string $actualAttributeName, $actualClassOrObject, string $message = ''): void
-    {
-        static::assertLessThan(
-            $expected,
-            static::readAttribute($actualClassOrObject, $actualAttributeName),
-            $message
-        );
+        self::assertThat($actual, self::lessThan($maximum), $message);
     }
 
     /**
      * Asserts that a value is smaller than or equal to another value.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertLessThanOrEqual($expected, $actual, string $message = ''): void
+    final public static function assertLessThanOrEqual(mixed $maximum, mixed $actual, string $message = ''): void
     {
-        static::assertThat($actual, static::lessThanOrEqual($expected), $message);
-    }
-
-    /**
-     * Asserts that an attribute is smaller than or equal to another value.
-     *
-     * @param object|string $actualClassOrObject
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertAttributeLessThanOrEqual($expected, string $actualAttributeName, $actualClassOrObject, string $message = ''): void
-    {
-        static::assertLessThanOrEqual(
-            $expected,
-            static::readAttribute($actualClassOrObject, $actualAttributeName),
-            $message
-        );
+        self::assertThat($actual, self::lessThanOrEqual($maximum), $message);
     }
 
     /**
@@ -736,22 +1163,49 @@ abstract class Assert
      * file.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertFileEquals(string $expected, string $actual, string $message = '', bool $canonicalize = false, bool $ignoreCase = false): void
+    final public static function assertFileEquals(string $expected, string $actual, string $message = ''): void
     {
-        static::assertFileExists($expected, $message);
-        static::assertFileExists($actual, $message);
+        self::assertFileExists($expected, $message);
+        self::assertFileExists($actual, $message);
 
-        static::assertEquals(
-            \file_get_contents($expected),
-            \file_get_contents($actual),
-            $message,
-            0,
-            10,
-            $canonicalize,
-            $ignoreCase
+        $constraint = new IsEqual(file_get_contents($expected));
+
+        self::assertThat(file_get_contents($actual), $constraint, $message);
+    }
+
+    /**
+     * Asserts that the contents of one file is equal to the contents of another
+     * file (canonicalizing).
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertFileEqualsCanonicalizing(string $expected, string $actual, string $message = ''): void
+    {
+        self::assertFileExists($expected, $message);
+        self::assertFileExists($actual, $message);
+
+        $constraint = new IsEqualCanonicalizing(
+            file_get_contents($expected),
         );
+
+        self::assertThat(file_get_contents($actual), $constraint, $message);
+    }
+
+    /**
+     * Asserts that the contents of one file is equal to the contents of another
+     * file (ignoring case).
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertFileEqualsIgnoringCase(string $expected, string $actual, string $message = ''): void
+    {
+        self::assertFileExists($expected, $message);
+        self::assertFileExists($actual, $message);
+
+        $constraint = new IsEqualIgnoringCase(file_get_contents($expected));
+
+        self::assertThat(file_get_contents($actual), $constraint, $message);
     }
 
     /**
@@ -759,22 +1213,53 @@ abstract class Assert
      * another file.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertFileNotEquals(string $expected, string $actual, string $message = '', bool $canonicalize = false, bool $ignoreCase = false): void
+    final public static function assertFileNotEquals(string $expected, string $actual, string $message = ''): void
     {
-        static::assertFileExists($expected, $message);
-        static::assertFileExists($actual, $message);
+        self::assertFileExists($expected, $message);
+        self::assertFileExists($actual, $message);
 
-        static::assertNotEquals(
-            \file_get_contents($expected),
-            \file_get_contents($actual),
-            $message,
-            0,
-            10,
-            $canonicalize,
-            $ignoreCase
+        $constraint = new LogicalNot(
+            new IsEqual(file_get_contents($expected)),
         );
+
+        self::assertThat(file_get_contents($actual), $constraint, $message);
+    }
+
+    /**
+     * Asserts that the contents of one file is not equal to the contents of another
+     * file (canonicalizing).
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertFileNotEqualsCanonicalizing(string $expected, string $actual, string $message = ''): void
+    {
+        self::assertFileExists($expected, $message);
+        self::assertFileExists($actual, $message);
+
+        $constraint = new LogicalNot(
+            new IsEqualCanonicalizing(file_get_contents($expected)),
+        );
+
+        self::assertThat(file_get_contents($actual), $constraint, $message);
+    }
+
+    /**
+     * Asserts that the contents of one file is not equal to the contents of another
+     * file (ignoring case).
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertFileNotEqualsIgnoringCase(string $expected, string $actual, string $message = ''): void
+    {
+        self::assertFileExists($expected, $message);
+        self::assertFileExists($actual, $message);
+
+        $constraint = new LogicalNot(
+            new IsEqualIgnoringCase(file_get_contents($expected)),
+        );
+
+        self::assertThat(file_get_contents($actual), $constraint, $message);
     }
 
     /**
@@ -782,22 +1267,44 @@ abstract class Assert
      * to the contents of a file.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertStringEqualsFile(string $expectedFile, string $actualString, string $message = '', bool $canonicalize = false, bool $ignoreCase = false): void
+    final public static function assertStringEqualsFile(string $expectedFile, string $actualString, string $message = ''): void
     {
-        static::assertFileExists($expectedFile, $message);
+        self::assertFileExists($expectedFile, $message);
 
-        /** @noinspection PhpUnitTestsInspection */
-        static::assertEquals(
-            \file_get_contents($expectedFile),
-            $actualString,
-            $message,
-            0,
-            10,
-            $canonicalize,
-            $ignoreCase
-        );
+        $constraint = new IsEqual(file_get_contents($expectedFile));
+
+        self::assertThat($actualString, $constraint, $message);
+    }
+
+    /**
+     * Asserts that the contents of a string is equal
+     * to the contents of a file (canonicalizing).
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertStringEqualsFileCanonicalizing(string $expectedFile, string $actualString, string $message = ''): void
+    {
+        self::assertFileExists($expectedFile, $message);
+
+        $constraint = new IsEqualCanonicalizing(file_get_contents($expectedFile));
+
+        self::assertThat($actualString, $constraint, $message);
+    }
+
+    /**
+     * Asserts that the contents of a string is equal
+     * to the contents of a file (ignoring case).
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertStringEqualsFileIgnoringCase(string $expectedFile, string $actualString, string $message = ''): void
+    {
+        self::assertFileExists($expectedFile, $message);
+
+        $constraint = new IsEqualIgnoringCase(file_get_contents($expectedFile));
+
+        self::assertThat($actualString, $constraint, $message);
     }
 
     /**
@@ -805,96 +1312,118 @@ abstract class Assert
      * to the contents of a file.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertStringNotEqualsFile(string $expectedFile, string $actualString, string $message = '', bool $canonicalize = false, bool $ignoreCase = false): void
+    final public static function assertStringNotEqualsFile(string $expectedFile, string $actualString, string $message = ''): void
     {
-        static::assertFileExists($expectedFile, $message);
+        self::assertFileExists($expectedFile, $message);
 
-        static::assertNotEquals(
-            \file_get_contents($expectedFile),
-            $actualString,
-            $message,
-            0,
-            10,
-            $canonicalize,
-            $ignoreCase
+        $constraint = new LogicalNot(
+            new IsEqual(file_get_contents($expectedFile)),
         );
+
+        self::assertThat($actualString, $constraint, $message);
+    }
+
+    /**
+     * Asserts that the contents of a string is not equal
+     * to the contents of a file (canonicalizing).
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertStringNotEqualsFileCanonicalizing(string $expectedFile, string $actualString, string $message = ''): void
+    {
+        self::assertFileExists($expectedFile, $message);
+
+        $constraint = new LogicalNot(
+            new IsEqualCanonicalizing(file_get_contents($expectedFile)),
+        );
+
+        self::assertThat($actualString, $constraint, $message);
+    }
+
+    /**
+     * Asserts that the contents of a string is not equal
+     * to the contents of a file (ignoring case).
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertStringNotEqualsFileIgnoringCase(string $expectedFile, string $actualString, string $message = ''): void
+    {
+        self::assertFileExists($expectedFile, $message);
+
+        $constraint = new LogicalNot(
+            new IsEqualIgnoringCase(file_get_contents($expectedFile)),
+        );
+
+        self::assertThat($actualString, $constraint, $message);
     }
 
     /**
      * Asserts that a file/dir is readable.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertIsReadable(string $filename, string $message = ''): void
+    final public static function assertIsReadable(string $filename, string $message = ''): void
     {
-        static::assertThat($filename, new IsReadable, $message);
+        self::assertThat($filename, new IsReadable, $message);
     }
 
     /**
      * Asserts that a file/dir exists and is not readable.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertNotIsReadable(string $filename, string $message = ''): void
+    final public static function assertIsNotReadable(string $filename, string $message = ''): void
     {
-        static::assertThat($filename, new LogicalNot(new IsReadable), $message);
+        self::assertThat($filename, new LogicalNot(new IsReadable), $message);
     }
 
     /**
      * Asserts that a file/dir exists and is writable.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertIsWritable(string $filename, string $message = ''): void
+    final public static function assertIsWritable(string $filename, string $message = ''): void
     {
-        static::assertThat($filename, new IsWritable, $message);
+        self::assertThat($filename, new IsWritable, $message);
     }
 
     /**
      * Asserts that a file/dir exists and is not writable.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertNotIsWritable(string $filename, string $message = ''): void
+    final public static function assertIsNotWritable(string $filename, string $message = ''): void
     {
-        static::assertThat($filename, new LogicalNot(new IsWritable), $message);
+        self::assertThat($filename, new LogicalNot(new IsWritable), $message);
     }
 
     /**
      * Asserts that a directory exists.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertDirectoryExists(string $directory, string $message = ''): void
+    final public static function assertDirectoryExists(string $directory, string $message = ''): void
     {
-        static::assertThat($directory, new DirectoryExists, $message);
+        self::assertThat($directory, new DirectoryExists, $message);
     }
 
     /**
      * Asserts that a directory does not exist.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertDirectoryNotExists(string $directory, string $message = ''): void
+    final public static function assertDirectoryDoesNotExist(string $directory, string $message = ''): void
     {
-        static::assertThat($directory, new LogicalNot(new DirectoryExists), $message);
+        self::assertThat($directory, new LogicalNot(new DirectoryExists), $message);
     }
 
     /**
      * Asserts that a directory exists and is readable.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertDirectoryIsReadable(string $directory, string $message = ''): void
+    final public static function assertDirectoryIsReadable(string $directory, string $message = ''): void
     {
         self::assertDirectoryExists($directory, $message);
         self::assertIsReadable($directory, $message);
@@ -904,21 +1433,19 @@ abstract class Assert
      * Asserts that a directory exists and is not readable.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertDirectoryNotIsReadable(string $directory, string $message = ''): void
+    final public static function assertDirectoryIsNotReadable(string $directory, string $message = ''): void
     {
         self::assertDirectoryExists($directory, $message);
-        self::assertNotIsReadable($directory, $message);
+        self::assertIsNotReadable($directory, $message);
     }
 
     /**
      * Asserts that a directory exists and is writable.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertDirectoryIsWritable(string $directory, string $message = ''): void
+    final public static function assertDirectoryIsWritable(string $directory, string $message = ''): void
     {
         self::assertDirectoryExists($directory, $message);
         self::assertIsWritable($directory, $message);
@@ -928,43 +1455,39 @@ abstract class Assert
      * Asserts that a directory exists and is not writable.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertDirectoryNotIsWritable(string $directory, string $message = ''): void
+    final public static function assertDirectoryIsNotWritable(string $directory, string $message = ''): void
     {
         self::assertDirectoryExists($directory, $message);
-        self::assertNotIsWritable($directory, $message);
+        self::assertIsNotWritable($directory, $message);
     }
 
     /**
      * Asserts that a file exists.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertFileExists(string $filename, string $message = ''): void
+    final public static function assertFileExists(string $filename, string $message = ''): void
     {
-        static::assertThat($filename, new FileExists, $message);
+        self::assertThat($filename, new FileExists, $message);
     }
 
     /**
      * Asserts that a file does not exist.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertFileNotExists(string $filename, string $message = ''): void
+    final public static function assertFileDoesNotExist(string $filename, string $message = ''): void
     {
-        static::assertThat($filename, new LogicalNot(new FileExists), $message);
+        self::assertThat($filename, new LogicalNot(new FileExists), $message);
     }
 
     /**
      * Asserts that a file exists and is readable.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertFileIsReadable(string $file, string $message = ''): void
+    final public static function assertFileIsReadable(string $file, string $message = ''): void
     {
         self::assertFileExists($file, $message);
         self::assertIsReadable($file, $message);
@@ -974,21 +1497,19 @@ abstract class Assert
      * Asserts that a file exists and is not readable.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertFileNotIsReadable(string $file, string $message = ''): void
+    final public static function assertFileIsNotReadable(string $file, string $message = ''): void
     {
         self::assertFileExists($file, $message);
-        self::assertNotIsReadable($file, $message);
+        self::assertIsNotReadable($file, $message);
     }
 
     /**
      * Asserts that a file exists and is writable.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertFileIsWritable(string $file, string $message = ''): void
+    final public static function assertFileIsWritable(string $file, string $message = ''): void
     {
         self::assertFileExists($file, $message);
         self::assertIsWritable($file, $message);
@@ -998,254 +1519,142 @@ abstract class Assert
      * Asserts that a file exists and is not writable.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertFileNotIsWritable(string $file, string $message = ''): void
+    final public static function assertFileIsNotWritable(string $file, string $message = ''): void
     {
         self::assertFileExists($file, $message);
-        self::assertNotIsWritable($file, $message);
+        self::assertIsNotWritable($file, $message);
     }
 
     /**
      * Asserts that a condition is true.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     *
+     * @phpstan-assert true $condition
      */
-    public static function assertTrue($condition, string $message = ''): void
+    final public static function assertTrue(mixed $condition, string $message = ''): void
     {
-        static::assertThat($condition, static::isTrue(), $message);
+        self::assertThat($condition, self::isTrue(), $message);
     }
 
     /**
      * Asserts that a condition is not true.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     *
+     * @phpstan-assert !true $condition
      */
-    public static function assertNotTrue($condition, string $message = ''): void
+    final public static function assertNotTrue(mixed $condition, string $message = ''): void
     {
-        static::assertThat($condition, static::logicalNot(static::isTrue()), $message);
+        self::assertThat($condition, self::logicalNot(self::isTrue()), $message);
     }
 
     /**
      * Asserts that a condition is false.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     *
+     * @phpstan-assert false $condition
      */
-    public static function assertFalse($condition, string $message = ''): void
+    final public static function assertFalse(mixed $condition, string $message = ''): void
     {
-        static::assertThat($condition, static::isFalse(), $message);
+        self::assertThat($condition, self::isFalse(), $message);
     }
 
     /**
      * Asserts that a condition is not false.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     *
+     * @phpstan-assert !false $condition
      */
-    public static function assertNotFalse($condition, string $message = ''): void
+    final public static function assertNotFalse(mixed $condition, string $message = ''): void
     {
-        static::assertThat($condition, static::logicalNot(static::isFalse()), $message);
+        self::assertThat($condition, self::logicalNot(self::isFalse()), $message);
     }
 
     /**
      * Asserts that a variable is null.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     *
+     * @phpstan-assert null $actual
      */
-    public static function assertNull($actual, string $message = ''): void
+    final public static function assertNull(mixed $actual, string $message = ''): void
     {
-        static::assertThat($actual, static::isNull(), $message);
+        self::assertThat($actual, self::isNull(), $message);
     }
 
     /**
      * Asserts that a variable is not null.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     *
+     * @phpstan-assert !null $actual
      */
-    public static function assertNotNull($actual, string $message = ''): void
+    final public static function assertNotNull(mixed $actual, string $message = ''): void
     {
-        static::assertThat($actual, static::logicalNot(static::isNull()), $message);
+        self::assertThat($actual, self::logicalNot(self::isNull()), $message);
     }
 
     /**
      * Asserts that a variable is finite.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertFinite($actual, string $message = ''): void
+    final public static function assertFinite(mixed $actual, string $message = ''): void
     {
-        static::assertThat($actual, static::isFinite(), $message);
+        self::assertThat($actual, self::isFinite(), $message);
     }
 
     /**
      * Asserts that a variable is infinite.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertInfinite($actual, string $message = ''): void
+    final public static function assertInfinite(mixed $actual, string $message = ''): void
     {
-        static::assertThat($actual, static::isInfinite(), $message);
+        self::assertThat($actual, self::isInfinite(), $message);
     }
 
     /**
      * Asserts that a variable is nan.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertNan($actual, string $message = ''): void
+    final public static function assertNan(mixed $actual, string $message = ''): void
     {
-        static::assertThat($actual, static::isNan(), $message);
+        self::assertThat($actual, self::isNan(), $message);
     }
 
     /**
-     * Asserts that a class has a specified attribute.
+     * Asserts that an object has a specified property.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertClassHasAttribute(string $attributeName, string $className, string $message = ''): void
+    final public static function assertObjectHasProperty(string $propertyName, object $object, string $message = ''): void
     {
-        if (!self::isValidAttributeName($attributeName)) {
-            throw InvalidArgumentHelper::factory(1, 'valid attribute name');
-        }
-
-        if (!\class_exists($className)) {
-            throw InvalidArgumentHelper::factory(2, 'class name', $className);
-        }
-
-        static::assertThat($className, new ClassHasAttribute($attributeName), $message);
-    }
-
-    /**
-     * Asserts that a class does not have a specified attribute.
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertClassNotHasAttribute(string $attributeName, string $className, string $message = ''): void
-    {
-        if (!self::isValidAttributeName($attributeName)) {
-            throw InvalidArgumentHelper::factory(1, 'valid attribute name');
-        }
-
-        if (!\class_exists($className)) {
-            throw InvalidArgumentHelper::factory(2, 'class name', $className);
-        }
-
-        static::assertThat(
-            $className,
-            new LogicalNot(
-                new ClassHasAttribute($attributeName)
-            ),
-            $message
-        );
-    }
-
-    /**
-     * Asserts that a class has a specified static attribute.
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertClassHasStaticAttribute(string $attributeName, string $className, string $message = ''): void
-    {
-        if (!self::isValidAttributeName($attributeName)) {
-            throw InvalidArgumentHelper::factory(1, 'valid attribute name');
-        }
-
-        if (!\class_exists($className)) {
-            throw InvalidArgumentHelper::factory(2, 'class name', $className);
-        }
-
-        static::assertThat(
-            $className,
-            new ClassHasStaticAttribute($attributeName),
-            $message
-        );
-    }
-
-    /**
-     * Asserts that a class does not have a specified static attribute.
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertClassNotHasStaticAttribute(string $attributeName, string $className, string $message = ''): void
-    {
-        if (!self::isValidAttributeName($attributeName)) {
-            throw InvalidArgumentHelper::factory(1, 'valid attribute name');
-        }
-
-        if (!\class_exists($className)) {
-            throw InvalidArgumentHelper::factory(2, 'class name', $className);
-        }
-
-        static::assertThat(
-            $className,
-            new LogicalNot(
-                new ClassHasStaticAttribute($attributeName)
-            ),
-            $message
-        );
-    }
-
-    /**
-     * Asserts that an object has a specified attribute.
-     *
-     * @param object $object
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertObjectHasAttribute(string $attributeName, $object, string $message = ''): void
-    {
-        if (!self::isValidAttributeName($attributeName)) {
-            throw InvalidArgumentHelper::factory(1, 'valid attribute name');
-        }
-
-        if (!\is_object($object)) {
-            throw InvalidArgumentHelper::factory(2, 'object');
-        }
-
-        static::assertThat(
+        self::assertThat(
             $object,
-            new ObjectHasAttribute($attributeName),
-            $message
+            new ObjectHasProperty($propertyName),
+            $message,
         );
     }
 
     /**
-     * Asserts that an object does not have a specified attribute.
-     *
-     * @param object $object
+     * Asserts that an object does not have a specified property.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertObjectNotHasAttribute(string $attributeName, $object, string $message = ''): void
+    final public static function assertObjectNotHasProperty(string $propertyName, object $object, string $message = ''): void
     {
-        if (!self::isValidAttributeName($attributeName)) {
-            throw InvalidArgumentHelper::factory(1, 'valid attribute name');
-        }
-
-        if (!\is_object($object)) {
-            throw InvalidArgumentHelper::factory(2, 'object');
-        }
-
-        static::assertThat(
+        self::assertThat(
             $object,
             new LogicalNot(
-                new ObjectHasAttribute($attributeName)
+                new ObjectHasProperty($propertyName),
             ),
-            $message
+            $message,
         );
     }
 
@@ -1254,37 +1663,22 @@ abstract class Assert
      * Used on objects, it asserts that two variables reference
      * the same object.
      *
+     * Comparison is performed using the === operator.
+     *
+     * @template ExpectedType
+     *
+     * @param ExpectedType $expected
+     *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     *
+     * @phpstan-assert =ExpectedType $actual
      */
-    public static function assertSame($expected, $actual, string $message = ''): void
+    final public static function assertSame(mixed $expected, mixed $actual, string $message = ''): void
     {
-        if (\is_bool($expected) && \is_bool($actual)) {
-            static::assertEquals($expected, $actual, $message);
-        }
-
-        static::assertThat(
+        self::assertThat(
             $actual,
             new IsIdentical($expected),
-            $message
-        );
-    }
-
-    /**
-     * Asserts that a variable and an attribute of an object have the same type
-     * and value.
-     *
-     * @param object|string $actualClassOrObject
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertAttributeSame($expected, string $actualAttributeName, $actualClassOrObject, string $message = ''): void
-    {
-        static::assertSame(
-            $expected,
-            static::readAttribute($actualClassOrObject, $actualAttributeName),
-            $message
+            $message,
         );
     }
 
@@ -1293,179 +1687,483 @@ abstract class Assert
      * Used on objects, it asserts that two variables do not reference
      * the same object.
      *
+     * Comparison is performed using the === operator.
+     *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertNotSame($expected, $actual, string $message = ''): void
+    final public static function assertNotSame(mixed $expected, mixed $actual, string $message = ''): void
     {
-        if (\is_bool($expected) && \is_bool($actual)) {
-            static::assertNotEquals($expected, $actual, $message);
+        if (is_bool($expected) && is_bool($actual)) {
+            self::assertNotEquals($expected, $actual, $message);
         }
 
-        static::assertThat(
+        self::assertThat(
             $actual,
             new LogicalNot(
-                new IsIdentical($expected)
+                new IsIdentical($expected),
             ),
-            $message
-        );
-    }
-
-    /**
-     * Asserts that a variable and an attribute of an object do not have the
-     * same type and value.
-     *
-     * @param object|string $actualClassOrObject
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertAttributeNotSame($expected, string $actualAttributeName, $actualClassOrObject, string $message = ''): void
-    {
-        static::assertNotSame(
-            $expected,
-            static::readAttribute($actualClassOrObject, $actualAttributeName),
-            $message
+            $message,
         );
     }
 
     /**
      * Asserts that a variable is of a given type.
      *
+     * @template ExpectedType of object
+     *
+     * @param class-string<ExpectedType> $expected
+     *
+     * @throws Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @throws UnknownClassOrInterfaceException
+     *
+     * @phpstan-assert =ExpectedType $actual
      */
-    public static function assertInstanceOf(string $expected, $actual, string $message = ''): void
+    final public static function assertInstanceOf(string $expected, mixed $actual, string $message = ''): void
     {
-        if (!\class_exists($expected) && !\interface_exists($expected)) {
-            throw InvalidArgumentHelper::factory(1, 'class or interface name');
+        if (!class_exists($expected) && !interface_exists($expected)) {
+            throw new UnknownClassOrInterfaceException($expected);
         }
 
-        static::assertThat(
+        self::assertThat(
             $actual,
             new IsInstanceOf($expected),
-            $message
-        );
-    }
-
-    /**
-     * Asserts that an attribute is of a given type.
-     *
-     * @param object|string $classOrObject
-     *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertAttributeInstanceOf(string $expected, string $attributeName, $classOrObject, string $message = ''): void
-    {
-        static::assertInstanceOf(
-            $expected,
-            static::readAttribute($classOrObject, $attributeName),
-            $message
+            $message,
         );
     }
 
     /**
      * Asserts that a variable is not of a given type.
      *
+     * @template ExpectedType of object
+     *
+     * @param class-string<ExpectedType> $expected
+     *
+     * @throws Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     *
+     * @phpstan-assert !ExpectedType $actual
      */
-    public static function assertNotInstanceOf(string $expected, $actual, string $message = ''): void
+    final public static function assertNotInstanceOf(string $expected, mixed $actual, string $message = ''): void
     {
-        if (!\class_exists($expected) && !\interface_exists($expected)) {
-            throw InvalidArgumentHelper::factory(1, 'class or interface name');
+        if (!class_exists($expected) && !interface_exists($expected)) {
+            throw new UnknownClassOrInterfaceException($expected);
         }
 
-        static::assertThat(
+        self::assertThat(
             $actual,
             new LogicalNot(
-                new IsInstanceOf($expected)
+                new IsInstanceOf($expected),
             ),
-            $message
+            $message,
         );
     }
 
     /**
-     * Asserts that an attribute is of a given type.
+     * Asserts that a variable is of type array.
      *
-     * @param object|string $classOrObject
-     *
+     * @throws Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertAttributeNotInstanceOf(string $expected, string $attributeName, $classOrObject, string $message = ''): void
-    {
-        static::assertNotInstanceOf(
-            $expected,
-            static::readAttribute($classOrObject, $attributeName),
-            $message
-        );
-    }
-
-    /**
-     * Asserts that a variable is of a given type.
      *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @phpstan-assert array<mixed> $actual
      */
-    public static function assertInternalType(string $expected, $actual, string $message = ''): void
+    final public static function assertIsArray(mixed $actual, string $message = ''): void
     {
-        static::assertThat(
+        self::assertThat(
             $actual,
-            new IsType($expected),
-            $message
+            new IsType(IsType::TYPE_ARRAY),
+            $message,
         );
     }
 
     /**
-     * Asserts that an attribute is of a given type.
+     * Asserts that a variable is of type bool.
      *
-     * @param object|string $classOrObject
-     *
+     * @throws Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertAttributeInternalType(string $expected, string $attributeName, $classOrObject, string $message = ''): void
-    {
-        static::assertInternalType(
-            $expected,
-            static::readAttribute($classOrObject, $attributeName),
-            $message
-        );
-    }
-
-    /**
-     * Asserts that a variable is not of a given type.
      *
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @phpstan-assert bool $actual
      */
-    public static function assertNotInternalType(string $expected, $actual, string $message = ''): void
+    final public static function assertIsBool(mixed $actual, string $message = ''): void
     {
-        static::assertThat(
+        self::assertThat(
             $actual,
-            new LogicalNot(
-                new IsType($expected)
-            ),
-            $message
+            new IsType(IsType::TYPE_BOOL),
+            $message,
         );
     }
 
     /**
-     * Asserts that an attribute is of a given type.
+     * Asserts that a variable is of type float.
      *
-     * @param object|string $classOrObject
-     *
+     * @throws Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     *
+     * @phpstan-assert float $actual
      */
-    public static function assertAttributeNotInternalType(string $expected, string $attributeName, $classOrObject, string $message = ''): void
+    final public static function assertIsFloat(mixed $actual, string $message = ''): void
     {
-        static::assertNotInternalType(
-            $expected,
-            static::readAttribute($classOrObject, $attributeName),
-            $message
+        self::assertThat(
+            $actual,
+            new IsType(IsType::TYPE_FLOAT),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is of type int.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert int $actual
+     */
+    final public static function assertIsInt(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new IsType(IsType::TYPE_INT),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is of type numeric.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert numeric $actual
+     */
+    final public static function assertIsNumeric(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new IsType(IsType::TYPE_NUMERIC),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is of type object.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert object $actual
+     */
+    final public static function assertIsObject(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new IsType(IsType::TYPE_OBJECT),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is of type resource.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert resource $actual
+     */
+    final public static function assertIsResource(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new IsType(IsType::TYPE_RESOURCE),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is of type resource and is closed.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert resource $actual
+     */
+    final public static function assertIsClosedResource(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new IsType(IsType::TYPE_CLOSED_RESOURCE),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is of type string.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert string $actual
+     */
+    final public static function assertIsString(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new IsType(IsType::TYPE_STRING),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is of type scalar.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert scalar $actual
+     */
+    final public static function assertIsScalar(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new IsType(IsType::TYPE_SCALAR),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is of type callable.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert callable $actual
+     */
+    final public static function assertIsCallable(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new IsType(IsType::TYPE_CALLABLE),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is of type iterable.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert iterable<mixed> $actual
+     */
+    final public static function assertIsIterable(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new IsType(IsType::TYPE_ITERABLE),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is not of type array.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert !array<mixed> $actual
+     */
+    final public static function assertIsNotArray(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new LogicalNot(new IsType(IsType::TYPE_ARRAY)),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is not of type bool.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert !bool $actual
+     */
+    final public static function assertIsNotBool(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new LogicalNot(new IsType(IsType::TYPE_BOOL)),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is not of type float.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert !float $actual
+     */
+    final public static function assertIsNotFloat(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new LogicalNot(new IsType(IsType::TYPE_FLOAT)),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is not of type int.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert !int $actual
+     */
+    final public static function assertIsNotInt(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new LogicalNot(new IsType(IsType::TYPE_INT)),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is not of type numeric.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert !numeric $actual
+     */
+    final public static function assertIsNotNumeric(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new LogicalNot(new IsType(IsType::TYPE_NUMERIC)),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is not of type object.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert !object $actual
+     */
+    final public static function assertIsNotObject(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new LogicalNot(new IsType(IsType::TYPE_OBJECT)),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is not of type resource.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert !resource $actual
+     */
+    final public static function assertIsNotResource(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new LogicalNot(new IsType(IsType::TYPE_RESOURCE)),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is not of type resource.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert !resource $actual
+     */
+    final public static function assertIsNotClosedResource(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new LogicalNot(new IsType(IsType::TYPE_CLOSED_RESOURCE)),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is not of type string.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert !string $actual
+     */
+    final public static function assertIsNotString(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new LogicalNot(new IsType(IsType::TYPE_STRING)),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is not of type scalar.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert !scalar $actual
+     */
+    final public static function assertIsNotScalar(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new LogicalNot(new IsType(IsType::TYPE_SCALAR)),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is not of type callable.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert !callable $actual
+     */
+    final public static function assertIsNotCallable(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new LogicalNot(new IsType(IsType::TYPE_CALLABLE)),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a variable is not of type iterable.
+     *
+     * @throws Exception
+     * @throws ExpectationFailedException
+     *
+     * @phpstan-assert !iterable<mixed> $actual
+     */
+    final public static function assertIsNotIterable(mixed $actual, string $message = ''): void
+    {
+        self::assertThat(
+            $actual,
+            new LogicalNot(new IsType(IsType::TYPE_ITERABLE)),
+            $message,
         );
     }
 
@@ -1473,27 +2171,25 @@ abstract class Assert
      * Asserts that a string matches a given regular expression.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertRegExp(string $pattern, string $string, string $message = ''): void
+    final public static function assertMatchesRegularExpression(string $pattern, string $string, string $message = ''): void
     {
-        static::assertThat($string, new RegularExpression($pattern), $message);
+        self::assertThat($string, new RegularExpression($pattern), $message);
     }
 
     /**
      * Asserts that a string does not match a given regular expression.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertNotRegExp(string $pattern, string $string, string $message = ''): void
+    final public static function assertDoesNotMatchRegularExpression(string $pattern, string $string, string $message = ''): void
     {
-        static::assertThat(
+        self::assertThat(
             $string,
             new LogicalNot(
-                new RegularExpression($pattern)
+                new RegularExpression($pattern),
             ),
-            $message
+            $message,
         );
     }
 
@@ -1501,26 +2197,27 @@ abstract class Assert
      * Assert that the size of two arrays (or `Countable` or `Traversable` objects)
      * is the same.
      *
-     * @param Countable|iterable $expected
-     * @param Countable|iterable $actual
+     * @param Countable|iterable<mixed> $expected
+     * @param Countable|iterable<mixed> $actual
      *
+     * @throws Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @throws GeneratorNotSupportedException
      */
-    public static function assertSameSize($expected, $actual, string $message = ''): void
+    final public static function assertSameSize(Countable|iterable $expected, Countable|iterable $actual, string $message = ''): void
     {
-        if (!$expected instanceof Countable && !\is_iterable($expected)) {
-            throw InvalidArgumentHelper::factory(1, 'countable or iterable');
+        if ($expected instanceof Generator) {
+            throw GeneratorNotSupportedException::fromParameterName('$expected');
         }
 
-        if (!$actual instanceof Countable && !\is_iterable($actual)) {
-            throw InvalidArgumentHelper::factory(2, 'countable or iterable');
+        if ($actual instanceof Generator) {
+            throw GeneratorNotSupportedException::fromParameterName('$actual');
         }
 
-        static::assertThat(
+        self::assertThat(
             $actual,
             new SameSize($expected),
-            $message
+            $message,
         );
     }
 
@@ -1528,28 +2225,63 @@ abstract class Assert
      * Assert that the size of two arrays (or `Countable` or `Traversable` objects)
      * is not the same.
      *
-     * @param Countable|iterable $expected
-     * @param Countable|iterable $actual
+     * @param Countable|iterable<mixed> $expected
+     * @param Countable|iterable<mixed> $actual
      *
+     * @throws Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @throws GeneratorNotSupportedException
      */
-    public static function assertNotSameSize($expected, $actual, string $message = ''): void
+    final public static function assertNotSameSize(Countable|iterable $expected, Countable|iterable $actual, string $message = ''): void
     {
-        if (!$expected instanceof Countable && !\is_iterable($expected)) {
-            throw InvalidArgumentHelper::factory(1, 'countable or iterable');
+        if ($expected instanceof Generator) {
+            throw GeneratorNotSupportedException::fromParameterName('$expected');
         }
 
-        if (!$actual instanceof Countable && !\is_iterable($actual)) {
-            throw InvalidArgumentHelper::factory(2, 'countable or iterable');
+        if ($actual instanceof Generator) {
+            throw GeneratorNotSupportedException::fromParameterName('$actual');
         }
 
-        static::assertThat(
+        self::assertThat(
             $actual,
             new LogicalNot(
-                new SameSize($expected)
+                new SameSize($expected),
             ),
-            $message
+            $message,
+        );
+    }
+
+    /**
+     * @throws ExpectationFailedException
+     */
+    final public static function assertStringContainsStringIgnoringLineEndings(string $needle, string $haystack, string $message = ''): void
+    {
+        self::assertThat($haystack, new StringContains($needle, false, true), $message);
+    }
+
+    /**
+     * Asserts that two strings are equal except for line endings.
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertStringEqualsStringIgnoringLineEndings(string $expected, string $actual, string $message = ''): void
+    {
+        self::assertThat($actual, new StringEqualsStringIgnoringLineEndings($expected), $message);
+    }
+
+    /**
+     * Asserts that a string matches a given format string.
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertFileMatchesFormat(string $format, string $actualFile, string $message = ''): void
+    {
+        self::assertFileExists($actualFile, $message);
+
+        self::assertThat(
+            file_get_contents($actualFile),
+            new StringMatchesFormatDescription($format),
+            $message,
         );
     }
 
@@ -1557,27 +2289,53 @@ abstract class Assert
      * Asserts that a string matches a given format string.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertStringMatchesFormat(string $format, string $string, string $message = ''): void
+    final public static function assertFileMatchesFormatFile(string $formatFile, string $actualFile, string $message = ''): void
     {
-        static::assertThat($string, new StringMatchesFormatDescription($format), $message);
+        self::assertFileExists($formatFile, $message);
+        self::assertFileExists($actualFile, $message);
+
+        $formatDescription = file_get_contents($formatFile);
+
+        self::assertIsString($formatDescription);
+
+        self::assertThat(
+            file_get_contents($actualFile),
+            new StringMatchesFormatDescription($formatDescription),
+            $message,
+        );
+    }
+
+    /**
+     * Asserts that a string matches a given format string.
+     *
+     * @throws ExpectationFailedException
+     */
+    final public static function assertStringMatchesFormat(string $format, string $string, string $message = ''): void
+    {
+        self::assertThat($string, new StringMatchesFormatDescription($format), $message);
     }
 
     /**
      * Asserts that a string does not match a given format string.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     *
+     * @deprecated https://github.com/sebastianbergmann/phpunit/issues/5472
      */
-    public static function assertStringNotMatchesFormat(string $format, string $string, string $message = ''): void
+    final public static function assertStringNotMatchesFormat(string $format, string $string, string $message = ''): void
     {
-        static::assertThat(
+        Event\Facade::emitter()->testTriggeredPhpunitDeprecation(
+            null,
+            'assertStringNotMatchesFormat() is deprecated and will be removed in PHPUnit 12 without replacement.',
+        );
+
+        self::assertThat(
             $string,
             new LogicalNot(
-                new StringMatchesFormatDescription($format)
+                new StringMatchesFormatDescription($format),
             ),
-            $message
+            $message,
         );
     }
 
@@ -1585,18 +2343,21 @@ abstract class Assert
      * Asserts that a string matches a given format file.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertStringMatchesFormatFile(string $formatFile, string $string, string $message = ''): void
+    final public static function assertStringMatchesFormatFile(string $formatFile, string $string, string $message = ''): void
     {
-        static::assertFileExists($formatFile, $message);
+        self::assertFileExists($formatFile, $message);
 
-        static::assertThat(
+        $formatDescription = file_get_contents($formatFile);
+
+        self::assertIsString($formatDescription);
+
+        self::assertThat(
             $string,
             new StringMatchesFormatDescription(
-                \file_get_contents($formatFile)
+                $formatDescription,
             ),
-            $message
+            $message,
         );
     }
 
@@ -1604,264 +2365,230 @@ abstract class Assert
      * Asserts that a string does not match a given format string.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     *
+     * @deprecated https://github.com/sebastianbergmann/phpunit/issues/5472
      */
-    public static function assertStringNotMatchesFormatFile(string $formatFile, string $string, string $message = ''): void
+    final public static function assertStringNotMatchesFormatFile(string $formatFile, string $string, string $message = ''): void
     {
-        static::assertFileExists($formatFile, $message);
+        Event\Facade::emitter()->testTriggeredPhpunitDeprecation(
+            null,
+            'assertStringNotMatchesFormatFile() is deprecated and will be removed in PHPUnit 12 without replacement.',
+        );
 
-        static::assertThat(
+        self::assertFileExists($formatFile, $message);
+
+        $formatDescription = file_get_contents($formatFile);
+
+        self::assertIsString($formatDescription);
+
+        self::assertThat(
             $string,
             new LogicalNot(
                 new StringMatchesFormatDescription(
-                    \file_get_contents($formatFile)
-                )
+                    $formatDescription,
+                ),
             ),
-            $message
+            $message,
         );
     }
 
     /**
      * Asserts that a string starts with a given prefix.
      *
+     * @param non-empty-string $prefix
+     *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @throws InvalidArgumentException
      */
-    public static function assertStringStartsWith(string $prefix, string $string, string $message = ''): void
+    final public static function assertStringStartsWith(string $prefix, string $string, string $message = ''): void
     {
-        static::assertThat($string, new StringStartsWith($prefix), $message);
+        self::assertThat($string, new StringStartsWith($prefix), $message);
     }
 
     /**
      * Asserts that a string starts not with a given prefix.
      *
-     * @param string $prefix
-     * @param string $string
+     * @param non-empty-string $prefix
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @throws InvalidArgumentException
      */
-    public static function assertStringStartsNotWith($prefix, $string, string $message = ''): void
+    final public static function assertStringStartsNotWith(string $prefix, string $string, string $message = ''): void
     {
-        static::assertThat(
+        self::assertThat(
             $string,
             new LogicalNot(
-                new StringStartsWith($prefix)
+                new StringStartsWith($prefix),
             ),
-            $message
+            $message,
         );
+    }
+
+    /**
+     * @throws ExpectationFailedException
+     */
+    final public static function assertStringContainsString(string $needle, string $haystack, string $message = ''): void
+    {
+        $constraint = new StringContains($needle);
+
+        self::assertThat($haystack, $constraint, $message);
+    }
+
+    /**
+     * @throws ExpectationFailedException
+     */
+    final public static function assertStringContainsStringIgnoringCase(string $needle, string $haystack, string $message = ''): void
+    {
+        $constraint = new StringContains($needle, true);
+
+        self::assertThat($haystack, $constraint, $message);
+    }
+
+    /**
+     * @throws ExpectationFailedException
+     */
+    final public static function assertStringNotContainsString(string $needle, string $haystack, string $message = ''): void
+    {
+        $constraint = new LogicalNot(new StringContains($needle));
+
+        self::assertThat($haystack, $constraint, $message);
+    }
+
+    /**
+     * @throws ExpectationFailedException
+     */
+    final public static function assertStringNotContainsStringIgnoringCase(string $needle, string $haystack, string $message = ''): void
+    {
+        $constraint = new LogicalNot(new StringContains($needle, true));
+
+        self::assertThat($haystack, $constraint, $message);
     }
 
     /**
      * Asserts that a string ends with a given suffix.
      *
+     * @param non-empty-string $suffix
+     *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @throws InvalidArgumentException
      */
-    public static function assertStringEndsWith(string $suffix, string $string, string $message = ''): void
+    final public static function assertStringEndsWith(string $suffix, string $string, string $message = ''): void
     {
-        static::assertThat($string, new StringEndsWith($suffix), $message);
+        self::assertThat($string, new StringEndsWith($suffix), $message);
     }
 
     /**
      * Asserts that a string ends not with a given suffix.
      *
+     * @param non-empty-string $suffix
+     *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @throws InvalidArgumentException
      */
-    public static function assertStringEndsNotWith(string $suffix, string $string, string $message = ''): void
+    final public static function assertStringEndsNotWith(string $suffix, string $string, string $message = ''): void
     {
-        static::assertThat(
+        self::assertThat(
             $string,
             new LogicalNot(
-                new StringEndsWith($suffix)
+                new StringEndsWith($suffix),
             ),
-            $message
+            $message,
         );
     }
 
     /**
      * Asserts that two XML files are equal.
      *
+     * @throws Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @throws XmlException
      */
-    public static function assertXmlFileEqualsXmlFile(string $expectedFile, string $actualFile, string $message = ''): void
+    final public static function assertXmlFileEqualsXmlFile(string $expectedFile, string $actualFile, string $message = ''): void
     {
-        $expected = Xml::loadFile($expectedFile);
-        $actual   = Xml::loadFile($actualFile);
+        $expected = (new XmlLoader)->loadFile($expectedFile);
+        $actual   = (new XmlLoader)->loadFile($actualFile);
 
-        static::assertEquals($expected, $actual, $message);
+        self::assertEquals($expected, $actual, $message);
     }
 
     /**
      * Asserts that two XML files are not equal.
      *
+     * @throws \PHPUnit\Util\Exception
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertXmlFileNotEqualsXmlFile(string $expectedFile, string $actualFile, string $message = ''): void
+    final public static function assertXmlFileNotEqualsXmlFile(string $expectedFile, string $actualFile, string $message = ''): void
     {
-        $expected = Xml::loadFile($expectedFile);
-        $actual   = Xml::loadFile($actualFile);
+        $expected = (new XmlLoader)->loadFile($expectedFile);
+        $actual   = (new XmlLoader)->loadFile($actualFile);
 
-        static::assertNotEquals($expected, $actual, $message);
+        self::assertNotEquals($expected, $actual, $message);
     }
 
     /**
      * Asserts that two XML documents are equal.
      *
-     * @param DOMDocument|string $actualXml
-     *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @throws XmlException
      */
-    public static function assertXmlStringEqualsXmlFile(string $expectedFile, $actualXml, string $message = ''): void
+    final public static function assertXmlStringEqualsXmlFile(string $expectedFile, string $actualXml, string $message = ''): void
     {
-        $expected = Xml::loadFile($expectedFile);
-        $actual   = Xml::load($actualXml);
+        $expected = (new XmlLoader)->loadFile($expectedFile);
+        $actual   = (new XmlLoader)->load($actualXml);
 
-        static::assertEquals($expected, $actual, $message);
+        self::assertEquals($expected, $actual, $message);
     }
 
     /**
      * Asserts that two XML documents are not equal.
      *
-     * @param DOMDocument|string $actualXml
-     *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @throws XmlException
      */
-    public static function assertXmlStringNotEqualsXmlFile(string $expectedFile, $actualXml, string $message = ''): void
+    final public static function assertXmlStringNotEqualsXmlFile(string $expectedFile, string $actualXml, string $message = ''): void
     {
-        $expected = Xml::loadFile($expectedFile);
-        $actual   = Xml::load($actualXml);
+        $expected = (new XmlLoader)->loadFile($expectedFile);
+        $actual   = (new XmlLoader)->load($actualXml);
 
-        static::assertNotEquals($expected, $actual, $message);
+        self::assertNotEquals($expected, $actual, $message);
     }
 
     /**
      * Asserts that two XML documents are equal.
      *
-     * @param DOMDocument|string $expectedXml
-     * @param DOMDocument|string $actualXml
-     *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @throws XmlException
      */
-    public static function assertXmlStringEqualsXmlString($expectedXml, $actualXml, string $message = ''): void
+    final public static function assertXmlStringEqualsXmlString(string $expectedXml, string $actualXml, string $message = ''): void
     {
-        $expected = Xml::load($expectedXml);
-        $actual   = Xml::load($actualXml);
+        $expected = (new XmlLoader)->load($expectedXml);
+        $actual   = (new XmlLoader)->load($actualXml);
 
-        static::assertEquals($expected, $actual, $message);
+        self::assertEquals($expected, $actual, $message);
     }
 
     /**
      * Asserts that two XML documents are not equal.
      *
-     * @param DOMDocument|string $expectedXml
-     * @param DOMDocument|string $actualXml
-     *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
+     * @throws XmlException
      */
-    public static function assertXmlStringNotEqualsXmlString($expectedXml, $actualXml, string $message = ''): void
+    final public static function assertXmlStringNotEqualsXmlString(string $expectedXml, string $actualXml, string $message = ''): void
     {
-        $expected = Xml::load($expectedXml);
-        $actual   = Xml::load($actualXml);
+        $expected = (new XmlLoader)->load($expectedXml);
+        $actual   = (new XmlLoader)->load($actualXml);
 
-        static::assertNotEquals($expected, $actual, $message);
-    }
-
-    /**
-     * Asserts that a hierarchy of DOMElements matches.
-     *
-     * @throws AssertionFailedError
-     * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
-     */
-    public static function assertEqualXMLStructure(DOMElement $expectedElement, DOMElement $actualElement, bool $checkAttributes = false, string $message = ''): void
-    {
-        $tmp             = new DOMDocument;
-        $expectedElement = $tmp->importNode($expectedElement, true);
-
-        $tmp           = new DOMDocument;
-        $actualElement = $tmp->importNode($actualElement, true);
-
-        unset($tmp);
-
-        static::assertEquals(
-            $expectedElement->tagName,
-            $actualElement->tagName,
-            $message
-        );
-
-        if ($checkAttributes) {
-            static::assertEquals(
-                $expectedElement->attributes->length,
-                $actualElement->attributes->length,
-                \sprintf(
-                    '%s%sNumber of attributes on node "%s" does not match',
-                    $message,
-                    !empty($message) ? "\n" : '',
-                    $expectedElement->tagName
-                )
-            );
-
-            for ($i = 0; $i < $expectedElement->attributes->length; $i++) {
-                $expectedAttribute = $expectedElement->attributes->item($i);
-                $actualAttribute   = $actualElement->attributes->getNamedItem(
-                    $expectedAttribute->name
-                );
-
-                if (!$actualAttribute) {
-                    static::fail(
-                        \sprintf(
-                            '%s%sCould not find attribute "%s" on node "%s"',
-                            $message,
-                            !empty($message) ? "\n" : '',
-                            $expectedAttribute->name,
-                            $expectedElement->tagName
-                        )
-                    );
-                }
-            }
-        }
-
-        Xml::removeCharacterDataNodes($expectedElement);
-        Xml::removeCharacterDataNodes($actualElement);
-
-        static::assertEquals(
-            $expectedElement->childNodes->length,
-            $actualElement->childNodes->length,
-            \sprintf(
-                '%s%sNumber of child nodes of "%s" differs',
-                $message,
-                !empty($message) ? "\n" : '',
-                $expectedElement->tagName
-            )
-        );
-
-        for ($i = 0; $i < $expectedElement->childNodes->length; $i++) {
-            static::assertEqualXMLStructure(
-                $expectedElement->childNodes->item($i),
-                $actualElement->childNodes->item($i),
-                $checkAttributes,
-                $message
-            );
-        }
+        self::assertNotEquals($expected, $actual, $message);
     }
 
     /**
      * Evaluates a PHPUnit\Framework\Constraint matcher object.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertThat($value, Constraint $constraint, string $message = ''): void
+    final public static function assertThat(mixed $value, Constraint $constraint, string $message = ''): void
     {
-        self::$count += \count($constraint);
+        self::$count += count($constraint);
 
         $constraint->evaluate($value, $message);
     }
@@ -1870,47 +2597,41 @@ abstract class Assert
      * Asserts that a string is a valid JSON string.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertJson(string $actualJson, string $message = ''): void
+    final public static function assertJson(string $actual, string $message = ''): void
     {
-        static::assertThat($actualJson, static::isJson(), $message);
+        self::assertThat($actual, self::isJson(), $message);
     }
 
     /**
      * Asserts that two given JSON encoded objects or arrays are equal.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertJsonStringEqualsJsonString(string $expectedJson, string $actualJson, string $message = ''): void
+    final public static function assertJsonStringEqualsJsonString(string $expectedJson, string $actualJson, string $message = ''): void
     {
-        static::assertJson($expectedJson, $message);
-        static::assertJson($actualJson, $message);
+        self::assertJson($expectedJson, $message);
+        self::assertJson($actualJson, $message);
 
-        static::assertThat($actualJson, new JsonMatches($expectedJson), $message);
+        self::assertThat($actualJson, new JsonMatches($expectedJson), $message);
     }
 
     /**
      * Asserts that two given JSON encoded objects or arrays are not equal.
      *
-     * @param string $expectedJson
-     * @param string $actualJson
-     *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertJsonStringNotEqualsJsonString($expectedJson, $actualJson, string $message = ''): void
+    final public static function assertJsonStringNotEqualsJsonString(string $expectedJson, string $actualJson, string $message = ''): void
     {
-        static::assertJson($expectedJson, $message);
-        static::assertJson($actualJson, $message);
+        self::assertJson($expectedJson, $message);
+        self::assertJson($actualJson, $message);
 
-        static::assertThat(
+        self::assertThat(
             $actualJson,
             new LogicalNot(
-                new JsonMatches($expectedJson)
+                new JsonMatches($expectedJson),
             ),
-            $message
+            $message,
         );
     }
 
@@ -1918,39 +2639,41 @@ abstract class Assert
      * Asserts that the generated JSON encoded object and the content of the given file are equal.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertJsonStringEqualsJsonFile(string $expectedFile, string $actualJson, string $message = ''): void
+    final public static function assertJsonStringEqualsJsonFile(string $expectedFile, string $actualJson, string $message = ''): void
     {
-        static::assertFileExists($expectedFile, $message);
-        $expectedJson = \file_get_contents($expectedFile);
+        self::assertFileExists($expectedFile, $message);
 
-        static::assertJson($expectedJson, $message);
-        static::assertJson($actualJson, $message);
+        $expectedJson = file_get_contents($expectedFile);
 
-        static::assertThat($actualJson, new JsonMatches($expectedJson), $message);
+        self::assertIsString($expectedJson);
+        self::assertJson($expectedJson, $message);
+        self::assertJson($actualJson, $message);
+
+        self::assertThat($actualJson, new JsonMatches($expectedJson), $message);
     }
 
     /**
      * Asserts that the generated JSON encoded object and the content of the given file are not equal.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertJsonStringNotEqualsJsonFile(string $expectedFile, string $actualJson, string $message = ''): void
+    final public static function assertJsonStringNotEqualsJsonFile(string $expectedFile, string $actualJson, string $message = ''): void
     {
-        static::assertFileExists($expectedFile, $message);
-        $expectedJson = \file_get_contents($expectedFile);
+        self::assertFileExists($expectedFile, $message);
 
-        static::assertJson($expectedJson, $message);
-        static::assertJson($actualJson, $message);
+        $expectedJson = file_get_contents($expectedFile);
 
-        static::assertThat(
+        self::assertIsString($expectedJson);
+        self::assertJson($expectedJson, $message);
+        self::assertJson($actualJson, $message);
+
+        self::assertThat(
             $actualJson,
             new LogicalNot(
-                new JsonMatches($expectedJson)
+                new JsonMatches($expectedJson),
             ),
-            $message
+            $message,
         );
     }
 
@@ -1958,292 +2681,436 @@ abstract class Assert
      * Asserts that two JSON files are equal.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertJsonFileEqualsJsonFile(string $expectedFile, string $actualFile, string $message = ''): void
+    final public static function assertJsonFileEqualsJsonFile(string $expectedFile, string $actualFile, string $message = ''): void
     {
-        static::assertFileExists($expectedFile, $message);
-        static::assertFileExists($actualFile, $message);
+        self::assertFileExists($expectedFile, $message);
 
-        $actualJson   = \file_get_contents($actualFile);
-        $expectedJson = \file_get_contents($expectedFile);
+        $expectedJson = file_get_contents($expectedFile);
 
-        static::assertJson($expectedJson, $message);
-        static::assertJson($actualJson, $message);
+        self::assertIsString($expectedJson);
+        self::assertJson($expectedJson, $message);
 
-        $constraintExpected = new JsonMatches(
-            $expectedJson
-        );
+        self::assertFileExists($actualFile, $message);
 
-        $constraintActual = new JsonMatches($actualJson);
+        $actualJson = file_get_contents($actualFile);
 
-        static::assertThat($expectedJson, $constraintActual, $message);
-        static::assertThat($actualJson, $constraintExpected, $message);
+        self::assertIsString($actualJson);
+        self::assertJson($actualJson, $message);
+
+        self::assertThat($actualJson, new JsonMatches($expectedJson), $message);
     }
 
     /**
      * Asserts that two JSON files are not equal.
      *
      * @throws ExpectationFailedException
-     * @throws \SebastianBergmann\RecursionContext\InvalidArgumentException
      */
-    public static function assertJsonFileNotEqualsJsonFile(string $expectedFile, string $actualFile, string $message = ''): void
+    final public static function assertJsonFileNotEqualsJsonFile(string $expectedFile, string $actualFile, string $message = ''): void
     {
-        static::assertFileExists($expectedFile, $message);
-        static::assertFileExists($actualFile, $message);
+        self::assertFileExists($expectedFile, $message);
 
-        $actualJson   = \file_get_contents($actualFile);
-        $expectedJson = \file_get_contents($expectedFile);
+        $expectedJson = file_get_contents($expectedFile);
 
-        static::assertJson($expectedJson, $message);
-        static::assertJson($actualJson, $message);
+        self::assertIsString($expectedJson);
+        self::assertJson($expectedJson, $message);
 
-        $constraintExpected = new JsonMatches(
-            $expectedJson
-        );
+        self::assertFileExists($actualFile, $message);
 
-        $constraintActual = new JsonMatches($actualJson);
+        $actualJson = file_get_contents($actualFile);
 
-        static::assertThat($expectedJson, new LogicalNot($constraintActual), $message);
-        static::assertThat($actualJson, new LogicalNot($constraintExpected), $message);
+        self::assertIsString($actualJson);
+        self::assertJson($actualJson, $message);
+
+        self::assertThat($actualJson, self::logicalNot(new JsonMatches($expectedJson)), $message);
     }
 
-    public static function logicalAnd(): LogicalAnd
+    /**
+     * @throws Exception
+     */
+    final public static function logicalAnd(mixed ...$constraints): LogicalAnd
     {
-        $constraints = \func_get_args();
-
-        $constraint = new LogicalAnd;
-        $constraint->setConstraints($constraints);
-
-        return $constraint;
+        return LogicalAnd::fromConstraints(...$constraints);
     }
 
-    public static function logicalOr(): LogicalOr
+    final public static function logicalOr(mixed ...$constraints): LogicalOr
     {
-        $constraints = \func_get_args();
-
-        $constraint = new LogicalOr;
-        $constraint->setConstraints($constraints);
-
-        return $constraint;
+        return LogicalOr::fromConstraints(...$constraints);
     }
 
-    public static function logicalNot(Constraint $constraint): LogicalNot
+    final public static function logicalNot(Constraint $constraint): LogicalNot
     {
         return new LogicalNot($constraint);
     }
 
-    public static function logicalXor(): LogicalXor
+    final public static function logicalXor(mixed ...$constraints): LogicalXor
     {
-        $constraints = \func_get_args();
-
-        $constraint = new LogicalXor;
-        $constraint->setConstraints($constraints);
-
-        return $constraint;
+        return LogicalXor::fromConstraints(...$constraints);
     }
 
-    public static function anything(): IsAnything
+    final public static function anything(): IsAnything
     {
         return new IsAnything;
     }
 
-    public static function isTrue(): IsTrue
+    final public static function isTrue(): IsTrue
     {
         return new IsTrue;
     }
 
-    public static function callback(callable $callback): Callback
+    /**
+     * @template CallbackInput of mixed
+     *
+     * @param callable(CallbackInput $callback): bool $callback
+     *
+     * @return Callback<CallbackInput>
+     */
+    final public static function callback(callable $callback): Callback
     {
         return new Callback($callback);
     }
 
-    public static function isFalse(): IsFalse
+    final public static function isFalse(): IsFalse
     {
         return new IsFalse;
     }
 
-    public static function isJson(): IsJson
+    final public static function isJson(): IsJson
     {
         return new IsJson;
     }
 
-    public static function isNull(): IsNull
+    final public static function isNull(): IsNull
     {
         return new IsNull;
     }
 
-    public static function isFinite(): IsFinite
+    final public static function isFinite(): IsFinite
     {
         return new IsFinite;
     }
 
-    public static function isInfinite(): IsInfinite
+    final public static function isInfinite(): IsInfinite
     {
         return new IsInfinite;
     }
 
-    public static function isNan(): IsNan
+    final public static function isNan(): IsNan
     {
         return new IsNan;
     }
 
-    public static function attribute(Constraint $constraint, string $attributeName): Attribute
+    final public static function containsEqual(mixed $value): TraversableContainsEqual
     {
-        return new Attribute($constraint, $attributeName);
+        return new TraversableContainsEqual($value);
     }
 
-    public static function contains($value, bool $checkForObjectIdentity = true, bool $checkForNonObjectIdentity = false): TraversableContains
+    final public static function containsIdentical(mixed $value): TraversableContainsIdentical
     {
-        return new TraversableContains($value, $checkForObjectIdentity, $checkForNonObjectIdentity);
+        return new TraversableContainsIdentical($value);
     }
 
-    public static function containsOnly(string $type): TraversableContainsOnly
+    /**
+     * @param 'array'|'bool'|'boolean'|'callable'|'double'|'float'|'int'|'integer'|'iterable'|'null'|'numeric'|'object'|'real'|'resource (closed)'|'resource'|'scalar'|'string' $type
+     *
+     * @throws Exception
+     *
+     * @deprecated https://github.com/sebastianbergmann/phpunit/issues/6055
+     */
+    final public static function containsOnly(string $type): TraversableContainsOnly
     {
         return new TraversableContainsOnly($type);
     }
 
-    public static function containsOnlyInstancesOf(string $className): TraversableContainsOnly
+    final public static function containsOnlyArray(): TraversableContainsOnly
+    {
+        return new TraversableContainsOnly(NativeType::Array->value);
+    }
+
+    final public static function containsOnlyBool(): TraversableContainsOnly
+    {
+        return new TraversableContainsOnly(NativeType::Bool->value);
+    }
+
+    final public static function containsOnlyCallable(): TraversableContainsOnly
+    {
+        return new TraversableContainsOnly(NativeType::Callable->value);
+    }
+
+    final public static function containsOnlyFloat(): TraversableContainsOnly
+    {
+        return new TraversableContainsOnly(NativeType::Float->value);
+    }
+
+    final public static function containsOnlyInt(): TraversableContainsOnly
+    {
+        return new TraversableContainsOnly(NativeType::Int->value);
+    }
+
+    final public static function containsOnlyIterable(): TraversableContainsOnly
+    {
+        return new TraversableContainsOnly(NativeType::Iterable->value);
+    }
+
+    final public static function containsOnlyNull(): TraversableContainsOnly
+    {
+        return new TraversableContainsOnly(NativeType::Null->value);
+    }
+
+    final public static function containsOnlyNumeric(): TraversableContainsOnly
+    {
+        return new TraversableContainsOnly(NativeType::Numeric->value);
+    }
+
+    final public static function containsOnlyObject(): TraversableContainsOnly
+    {
+        return new TraversableContainsOnly(NativeType::Object->value);
+    }
+
+    final public static function containsOnlyResource(): TraversableContainsOnly
+    {
+        return new TraversableContainsOnly(NativeType::Resource->value);
+    }
+
+    final public static function containsOnlyClosedResource(): TraversableContainsOnly
+    {
+        return new TraversableContainsOnly(NativeType::ClosedResource->value);
+    }
+
+    final public static function containsOnlyScalar(): TraversableContainsOnly
+    {
+        return new TraversableContainsOnly(NativeType::Scalar->value);
+    }
+
+    final public static function containsOnlyString(): TraversableContainsOnly
+    {
+        return new TraversableContainsOnly(NativeType::String->value);
+    }
+
+    /**
+     * @param class-string $className
+     *
+     * @throws Exception
+     */
+    final public static function containsOnlyInstancesOf(string $className): TraversableContainsOnly
     {
         return new TraversableContainsOnly($className, false);
     }
 
-    /**
-     * @param int|string $key
-     */
-    public static function arrayHasKey($key): ArrayHasKey
+    final public static function arrayHasKey(mixed $key): ArrayHasKey
     {
         return new ArrayHasKey($key);
     }
 
-    public static function equalTo($value, float $delta = 0.0, int $maxDepth = 10, bool $canonicalize = false, bool $ignoreCase = false): IsEqual
+    final public static function isList(): IsList
     {
-        return new IsEqual($value, $delta, $maxDepth, $canonicalize, $ignoreCase);
+        return new IsList;
     }
 
-    public static function attributeEqualTo(string $attributeName, $value, float $delta = 0.0, int $maxDepth = 10, bool $canonicalize = false, bool $ignoreCase = false): Attribute
+    final public static function equalTo(mixed $value): IsEqual
     {
-        return static::attribute(
-            static::equalTo(
-                $value,
-                $delta,
-                $maxDepth,
-                $canonicalize,
-                $ignoreCase
-            ),
-            $attributeName
-        );
+        return new IsEqual($value);
     }
 
-    public static function isEmpty(): IsEmpty
+    final public static function equalToCanonicalizing(mixed $value): IsEqualCanonicalizing
+    {
+        return new IsEqualCanonicalizing($value);
+    }
+
+    final public static function equalToIgnoringCase(mixed $value): IsEqualIgnoringCase
+    {
+        return new IsEqualIgnoringCase($value);
+    }
+
+    final public static function equalToWithDelta(mixed $value, float $delta): IsEqualWithDelta
+    {
+        return new IsEqualWithDelta($value, $delta);
+    }
+
+    final public static function isEmpty(): IsEmpty
     {
         return new IsEmpty;
     }
 
-    public static function isWritable(): IsWritable
+    final public static function isWritable(): IsWritable
     {
         return new IsWritable;
     }
 
-    public static function isReadable(): IsReadable
+    final public static function isReadable(): IsReadable
     {
         return new IsReadable;
     }
 
-    public static function directoryExists(): DirectoryExists
+    final public static function directoryExists(): DirectoryExists
     {
         return new DirectoryExists;
     }
 
-    public static function fileExists(): FileExists
+    final public static function fileExists(): FileExists
     {
         return new FileExists;
     }
 
-    public static function greaterThan($value): GreaterThan
+    final public static function greaterThan(mixed $value): GreaterThan
     {
         return new GreaterThan($value);
     }
 
-    public static function greaterThanOrEqual($value): LogicalOr
+    final public static function greaterThanOrEqual(mixed $value): LogicalOr
     {
-        return static::logicalOr(
+        return self::logicalOr(
             new IsEqual($value),
-            new GreaterThan($value)
+            new GreaterThan($value),
         );
     }
 
-    public static function classHasAttribute(string $attributeName): ClassHasAttribute
-    {
-        return new ClassHasAttribute($attributeName);
-    }
-
-    public static function classHasStaticAttribute(string $attributeName): ClassHasStaticAttribute
-    {
-        return new ClassHasStaticAttribute($attributeName);
-    }
-
-    public static function objectHasAttribute($attributeName): ObjectHasAttribute
-    {
-        return new ObjectHasAttribute($attributeName);
-    }
-
-    public static function identicalTo($value): IsIdentical
+    final public static function identicalTo(mixed $value): IsIdentical
     {
         return new IsIdentical($value);
     }
 
-    public static function isInstanceOf(string $className): IsInstanceOf
+    /**
+     * @throws UnknownClassOrInterfaceException
+     */
+    final public static function isInstanceOf(string $className): IsInstanceOf
     {
         return new IsInstanceOf($className);
     }
 
-    public static function isType(string $type): IsType
+    final public static function isArray(): IsType
+    {
+        return new IsType(NativeType::Array->value);
+    }
+
+    final public static function isBool(): IsType
+    {
+        return new IsType(NativeType::Bool->value);
+    }
+
+    final public static function isCallable(): IsType
+    {
+        return new IsType(NativeType::Callable->value);
+    }
+
+    final public static function isFloat(): IsType
+    {
+        return new IsType(NativeType::Float->value);
+    }
+
+    final public static function isInt(): IsType
+    {
+        return new IsType(NativeType::Int->value);
+    }
+
+    final public static function isIterable(): IsType
+    {
+        return new IsType(NativeType::Iterable->value);
+    }
+
+    final public static function isNumeric(): IsType
+    {
+        return new IsType(NativeType::Numeric->value);
+    }
+
+    final public static function isObject(): IsType
+    {
+        return new IsType(NativeType::Object->value);
+    }
+
+    final public static function isResource(): IsType
+    {
+        return new IsType(NativeType::Resource->value);
+    }
+
+    final public static function isClosedResource(): IsType
+    {
+        return new IsType(NativeType::ClosedResource->value);
+    }
+
+    final public static function isScalar(): IsType
+    {
+        return new IsType(NativeType::Scalar->value);
+    }
+
+    final public static function isString(): IsType
+    {
+        return new IsType(NativeType::String->value);
+    }
+
+    /**
+     * @param 'array'|'bool'|'boolean'|'callable'|'double'|'float'|'int'|'integer'|'iterable'|'null'|'numeric'|'object'|'real'|'resource (closed)'|'resource'|'scalar'|'string' $type
+     *
+     * @throws Exception
+     *
+     * @deprecated https://github.com/sebastianbergmann/phpunit/issues/6052
+     */
+    final public static function isType(string $type): IsType
     {
         return new IsType($type);
     }
 
-    public static function lessThan($value): LessThan
+    final public static function lessThan(mixed $value): LessThan
     {
         return new LessThan($value);
     }
 
-    public static function lessThanOrEqual($value): LogicalOr
+    final public static function lessThanOrEqual(mixed $value): LogicalOr
     {
-        return static::logicalOr(
+        return self::logicalOr(
             new IsEqual($value),
-            new LessThan($value)
+            new LessThan($value),
         );
     }
 
-    public static function matchesRegularExpression(string $pattern): RegularExpression
+    final public static function matchesRegularExpression(string $pattern): RegularExpression
     {
         return new RegularExpression($pattern);
     }
 
-    public static function matches(string $string): StringMatchesFormatDescription
+    final public static function matches(string $string): StringMatchesFormatDescription
     {
         return new StringMatchesFormatDescription($string);
     }
 
-    public static function stringStartsWith($prefix): StringStartsWith
+    /**
+     * @param non-empty-string $prefix
+     *
+     * @throws InvalidArgumentException
+     */
+    final public static function stringStartsWith(string $prefix): StringStartsWith
     {
         return new StringStartsWith($prefix);
     }
 
-    public static function stringContains(string $string, bool $case = true): StringContains
+    final public static function stringContains(string $string, bool $case = true): StringContains
     {
         return new StringContains($string, $case);
     }
 
-    public static function stringEndsWith(string $suffix): StringEndsWith
+    /**
+     * @param non-empty-string $suffix
+     *
+     * @throws InvalidArgumentException
+     */
+    final public static function stringEndsWith(string $suffix): StringEndsWith
     {
         return new StringEndsWith($suffix);
     }
 
-    public static function countOf(int $count): Count
+    final public static function stringEqualsStringIgnoringLineEndings(string $string): StringEqualsStringIgnoringLineEndings
+    {
+        return new StringEqualsStringIgnoringLineEndings($string);
+    }
+
+    final public static function countOf(int $count): Count
     {
         return new Count($count);
+    }
+
+    final public static function objectEquals(object $object, string $method = 'equals'): ObjectEquals
+    {
+        return new ObjectEquals($object, $method);
     }
 
     /**
@@ -2251,7 +3118,7 @@ abstract class Assert
      *
      * @throws AssertionFailedError
      */
-    public static function fail(string $message = ''): void
+    final public static function fail(string $message = ''): never
     {
         self::$count++;
 
@@ -2259,142 +3126,11 @@ abstract class Assert
     }
 
     /**
-     * Returns the value of an attribute of a class or an object.
-     * This also works for attributes that are declared protected or private.
-     *
-     * @param object|string $classOrObject
-     *
-     * @throws Exception
-     */
-    public static function readAttribute($classOrObject, string $attributeName)
-    {
-        if (!self::isValidAttributeName($attributeName)) {
-            throw InvalidArgumentHelper::factory(2, 'valid attribute name');
-        }
-
-        if (\is_string($classOrObject)) {
-            if (!\class_exists($classOrObject)) {
-                throw InvalidArgumentHelper::factory(
-                    1,
-                    'class name'
-                );
-            }
-
-            return static::getStaticAttribute(
-                $classOrObject,
-                $attributeName
-            );
-        }
-
-        if (\is_object($classOrObject)) {
-            return static::getObjectAttribute(
-                $classOrObject,
-                $attributeName
-            );
-        }
-
-        throw InvalidArgumentHelper::factory(
-            1,
-            'class name or object'
-        );
-    }
-
-    /**
-     * Returns the value of a static attribute.
-     * This also works for attributes that are declared protected or private.
-     *
-     * @throws Exception
-     * @throws ReflectionException
-     */
-    public static function getStaticAttribute(string $className, string $attributeName)
-    {
-        if (!\class_exists($className)) {
-            throw InvalidArgumentHelper::factory(1, 'class name');
-        }
-
-        if (!self::isValidAttributeName($attributeName)) {
-            throw InvalidArgumentHelper::factory(2, 'valid attribute name');
-        }
-
-        $class = new ReflectionClass($className);
-
-        while ($class) {
-            $attributes = $class->getStaticProperties();
-
-            if (\array_key_exists($attributeName, $attributes)) {
-                return $attributes[$attributeName];
-            }
-
-            $class = $class->getParentClass();
-        }
-
-        throw new Exception(
-            \sprintf(
-                'Attribute "%s" not found in class.',
-                $attributeName
-            )
-        );
-    }
-
-    /**
-     * Returns the value of an object's attribute.
-     * This also works for attributes that are declared protected or private.
-     *
-     * @param object $object
-     *
-     * @throws Exception
-     */
-    public static function getObjectAttribute($object, string $attributeName)
-    {
-        if (!\is_object($object)) {
-            throw InvalidArgumentHelper::factory(1, 'object');
-        }
-
-        if (!self::isValidAttributeName($attributeName)) {
-            throw InvalidArgumentHelper::factory(2, 'valid attribute name');
-        }
-
-        try {
-            $attribute = new ReflectionProperty($object, $attributeName);
-        } catch (ReflectionException $e) {
-            $reflector = new ReflectionObject($object);
-
-            while ($reflector = $reflector->getParentClass()) {
-                try {
-                    $attribute = $reflector->getProperty($attributeName);
-
-                    break;
-                } catch (ReflectionException $e) {
-                }
-            }
-        }
-
-        if (isset($attribute)) {
-            if (!$attribute || $attribute->isPublic()) {
-                return $object->$attributeName;
-            }
-
-            $attribute->setAccessible(true);
-            $value = $attribute->getValue($object);
-            $attribute->setAccessible(false);
-
-            return $value;
-        }
-
-        throw new Exception(
-            \sprintf(
-                'Attribute "%s" not found in object.',
-                $attributeName
-            )
-        );
-    }
-
-    /**
      * Mark the test as incomplete.
      *
      * @throws IncompleteTestError
      */
-    public static function markTestIncomplete(string $message = ''): void
+    final public static function markTestIncomplete(string $message = ''): never
     {
         throw new IncompleteTestError($message);
     }
@@ -2402,17 +3138,17 @@ abstract class Assert
     /**
      * Mark the test as skipped.
      *
-     * @throws SkippedTestError
+     * @throws SkippedWithMessageException
      */
-    public static function markTestSkipped(string $message = ''): void
+    final public static function markTestSkipped(string $message = ''): never
     {
-        throw new SkippedTestError($message);
+        throw new SkippedWithMessageException($message);
     }
 
     /**
      * Return the current assertion count.
      */
-    public static function getCount(): int
+    final public static function getCount(): int
     {
         return self::$count;
     }
@@ -2420,13 +3156,16 @@ abstract class Assert
     /**
      * Reset the assertion counter.
      */
-    public static function resetCount(): void
+    final public static function resetCount(): void
     {
         self::$count = 0;
     }
 
-    private static function isValidAttributeName(string $attributeName): bool
+    private static function isNativeType(string $type): bool
     {
-        return \preg_match('/[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*/', $attributeName);
+        return match ($type) {
+            'numeric', 'integer', 'int', 'iterable', 'float', 'string', 'boolean', 'bool', 'null', 'array', 'object', 'resource', 'scalar' => true,
+            default                                                                                                                        => false,
+        };
     }
 }

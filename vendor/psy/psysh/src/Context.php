@@ -3,7 +3,7 @@
 /*
  * This file is part of Psy Shell.
  *
- * (c) 2012-2018 Justin Hileman
+ * (c) 2012-2026 Justin Hileman
  *
  * For the full copyright and license information, please view the LICENSE
  * file that was distributed with this source code.
@@ -19,32 +19,31 @@ namespace Psy;
  */
 class Context
 {
-    private static $specialNames = ['_', '_e', '__out', '__psysh__', 'this'];
+    private const SPECIAL_NAMES = ['_', '_e', '__out', '__psysh__', 'this'];
 
-    // Whitelist a very limited number of command-scope magic variable names.
+    // Include a very limited number of command-scope magic variable names.
     // This might be a bad idea, but future me can sort it out.
-    private static $commandScopeNames = [
+    private const COMMAND_SCOPE_NAMES = [
         '__function', '__method', '__class', '__namespace', '__file', '__line', '__dir',
     ];
 
-    private $scopeVariables = [];
-    private $commandScopeVariables = [];
-    private $returnValue;
-    private $lastException;
-    private $lastStdout;
-    private $boundObject;
-    private $boundClass;
+    private array $scopeVariables = [];
+    private array $commandScopeVariables = [];
+    /** @var mixed */
+    private $returnValue = null;
+    private ?\Throwable $lastException = null;
+    private ?string $lastStdout = null;
+    private ?object $boundObject = null;
+    private ?string $boundClass = null;
 
     /**
      * Get a context variable.
      *
-     * @throws InvalidArgumentException If the variable is not found in the current context
-     *
-     * @param string $name
+     * @throws \InvalidArgumentException If the variable is not found in the current context
      *
      * @return mixed
      */
-    public function get($name)
+    public function get(string $name)
     {
         switch ($name) {
             case '_':
@@ -75,37 +74,33 @@ class Context
             case '__file':
             case '__line':
             case '__dir':
-                if (array_key_exists($name, $this->commandScopeVariables)) {
+                if (\array_key_exists($name, $this->commandScopeVariables)) {
                     return $this->commandScopeVariables[$name];
                 }
                 break;
 
             default:
-                if (array_key_exists($name, $this->scopeVariables)) {
+                if (\array_key_exists($name, $this->scopeVariables)) {
                     return $this->scopeVariables[$name];
                 }
                 break;
         }
 
-        throw new \InvalidArgumentException('Unknown variable: $' . $name);
+        throw new \InvalidArgumentException('Unknown variable: $'.$name);
     }
 
     /**
      * Get all defined variables.
-     *
-     * @return array
      */
-    public function getAll()
+    public function getAll(): array
     {
-        return array_merge($this->scopeVariables, $this->getSpecialVariables());
+        return \array_merge($this->scopeVariables, $this->getSpecialVariables());
     }
 
     /**
      * Get all defined magic variables: $_, $_e, $__out, $__class, $__file, etc.
-     *
-     * @return array
      */
-    public function getSpecialVariables()
+    public function getSpecialVariables(): array
     {
         $vars = [
             '_' => $this->returnValue,
@@ -123,7 +118,7 @@ class Context
             $vars['this'] = $this->boundObject;
         }
 
-        return array_merge($vars, $this->commandScopeVariables);
+        return \array_merge($vars, $this->commandScopeVariables);
     }
 
     /**
@@ -131,16 +126,14 @@ class Context
      *
      * This method does *not* set any of the magic variables: $_, $_e, $__out,
      * $__class, $__file, etc.
-     *
-     * @param array $vars
      */
     public function setAll(array $vars)
     {
-        foreach (self::$specialNames as $key) {
+        foreach (self::SPECIAL_NAMES as $key) {
             unset($vars[$key]);
         }
 
-        foreach (self::$commandScopeNames as $key) {
+        foreach (self::COMMAND_SCOPE_NAMES as $key) {
             unset($vars[$key]);
         }
 
@@ -168,21 +161,21 @@ class Context
     }
 
     /**
-     * Set the most recent Exception.
+     * Set the most recent Exception or Error.
      *
-     * @param \Exception $e
+     * @param \Throwable $e
      */
-    public function setLastException(\Exception $e)
+    public function setLastException(\Throwable $e)
     {
         $this->lastException = $e;
     }
 
     /**
-     * Get the most recent Exception.
+     * Get the most recent Exception or Error.
      *
      * @throws \InvalidArgumentException If no Exception has been caught
      *
-     * @return null|\Exception
+     * @return \Throwable|null
      */
     public function getLastException()
     {
@@ -195,10 +188,8 @@ class Context
 
     /**
      * Set the most recent output from evaluated code.
-     *
-     * @param string $lastStdout
      */
-    public function setLastStdout($lastStdout)
+    public function setLastStdout(string $lastStdout)
     {
         $this->lastStdout = $lastStdout;
     }
@@ -208,7 +199,7 @@ class Context
      *
      * @throws \InvalidArgumentException If no output has happened yet
      *
-     * @return null|string
+     * @return string|null
      */
     public function getLastStdout()
     {
@@ -228,7 +219,7 @@ class Context
      */
     public function setBoundObject($boundObject)
     {
-        $this->boundObject = is_object($boundObject) ? $boundObject : null;
+        $this->boundObject = \is_object($boundObject) ? $boundObject : null;
         $this->boundClass = null;
     }
 
@@ -251,7 +242,7 @@ class Context
      */
     public function setBoundClass($boundClass)
     {
-        $this->boundClass = (is_string($boundClass) && $boundClass !== '') ? $boundClass : null;
+        $this->boundClass = (\is_string($boundClass) && $boundClass !== '') ? $boundClass : null;
         $this->boundObject = null;
     }
 
@@ -267,15 +258,13 @@ class Context
 
     /**
      * Set command-scope magic variables: $__class, $__file, etc.
-     *
-     * @param array $commandScopeVariables
      */
     public function setCommandScopeVariables(array $commandScopeVariables)
     {
         $vars = [];
         foreach ($commandScopeVariables as $key => $value) {
             // kind of type check
-            if (is_scalar($value) && in_array($key, self::$commandScopeNames)) {
+            if (\is_scalar($value) && \in_array($key, self::COMMAND_SCOPE_NAMES)) {
                 $vars[$key] = $value;
             }
         }
@@ -285,10 +274,8 @@ class Context
 
     /**
      * Get command-scope magic variables: $__class, $__file, etc.
-     *
-     * @return array
      */
-    public function getCommandScopeVariables()
+    public function getCommandScopeVariables(): array
     {
         return $this->commandScopeVariables;
     }
@@ -301,20 +288,16 @@ class Context
      *
      * @return array Array of unused variable names
      */
-    public function getUnusedCommandScopeVariableNames()
+    public function getUnusedCommandScopeVariableNames(): array
     {
-        return array_diff(self::$commandScopeNames, array_keys($this->commandScopeVariables));
+        return \array_diff(self::COMMAND_SCOPE_NAMES, \array_keys($this->commandScopeVariables));
     }
 
     /**
      * Check whether a variable name is a magic variable.
-     *
-     * @param string $name
-     *
-     * @return bool
      */
-    public static function isSpecialVariableName($name)
+    public static function isSpecialVariableName(string $name): bool
     {
-        return in_array($name, self::$specialNames) || in_array($name, self::$commandScopeNames);
+        return \in_array($name, self::SPECIAL_NAMES) || \in_array($name, self::COMMAND_SCOPE_NAMES);
     }
 }

@@ -3,7 +3,7 @@
 /*
  * This file is part of Psy Shell.
  *
- * (c) 2012-2018 Justin Hileman
+ * (c) 2012-2026 Justin Hileman
  *
  * For the full copyright and license information, please view the LICENSE
  * file that was distributed with this source code.
@@ -24,14 +24,14 @@ class ClassAttributesMatcher extends AbstractMatcher
     /**
      * {@inheritdoc}
      */
-    public function getMatches(array $tokens, array $info = [])
+    public function getMatches(array $tokens, array $info = []): array
     {
         $input = $this->getInput($tokens);
 
-        $firstToken = array_pop($tokens);
+        $firstToken = \array_pop($tokens);
         if (self::tokenIs($firstToken, self::T_STRING)) {
             // second token is the nekudotayim operator
-            array_pop($tokens);
+            \array_pop($tokens);
         }
 
         $class = $this->getNamespaceAndClass($tokens);
@@ -42,24 +42,24 @@ class ClassAttributesMatcher extends AbstractMatcher
             return [];
         }
 
-        $vars = array_merge(
-            array_map(
+        $vars = \array_merge(
+            \array_map(
                 function ($var) {
-                    return '$' . $var;
+                    return '$'.$var;
                 },
-                array_keys($reflection->getStaticProperties())
+                \array_keys($reflection->getStaticProperties())
             ),
-            array_keys($reflection->getConstants())
+            \array_keys($reflection->getConstants())
         );
 
-        return array_map(
+        return \array_map(
             function ($name) use ($class) {
-                $chunks = explode('\\', $class);
-                $className = array_pop($chunks);
+                $chunks = \explode('\\', $class);
+                $className = \array_pop($chunks);
 
-                return $className . '::' . $name;
+                return $className.'::'.$name;
             },
-            array_filter(
+            \array_filter(
                 $vars,
                 function ($var) use ($input) {
                     return AbstractMatcher::startsWith($input, $var);
@@ -71,10 +71,10 @@ class ClassAttributesMatcher extends AbstractMatcher
     /**
      * {@inheritdoc}
      */
-    public function hasMatched(array $tokens)
+    public function hasMatched(array $tokens): bool
     {
-        $token     = array_pop($tokens);
-        $prevToken = array_pop($tokens);
+        $token = \array_pop($tokens);
+        $prevToken = \array_pop($tokens);
 
         switch (true) {
             case self::tokenIs($prevToken, self::T_DOUBLE_COLON) && self::tokenIs($token, self::T_STRING):

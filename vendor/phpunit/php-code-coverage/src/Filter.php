@@ -1,151 +1,93 @@
-<?php
+<?php declare(strict_types=1);
 /*
- * This file is part of the php-code-coverage package.
+ * This file is part of phpunit/php-code-coverage.
  *
  * (c) Sebastian Bergmann <sebastian@phpunit.de>
  *
  * For the full copyright and license information, please view the LICENSE
  * file that was distributed with this source code.
  */
-
 namespace SebastianBergmann\CodeCoverage;
 
-use SebastianBergmann\FileIterator\Facade as FileIteratorFacade;
+use function array_keys;
+use function is_file;
+use function realpath;
+use function str_contains;
+use function str_starts_with;
 
-/**
- * Filter for whitelisting of code coverage information.
- */
 final class Filter
 {
     /**
-     * Source files that are whitelisted.
-     *
-     * @var array
+     * @var array<string,true>
      */
-    private $whitelistedFiles = [];
+    private array $files = [];
 
     /**
-     * Adds a directory to the whitelist (recursively).
+     * @var array<string,bool>
      */
-    public function addDirectoryToWhitelist(string $directory, string $suffix = '.php', string $prefix = ''): void
-    {
-        $facade = new FileIteratorFacade;
-        $files  = $facade->getFilesAsArray($directory, $suffix, $prefix);
+    private array $isFileCache = [];
 
-        foreach ($files as $file) {
-            $this->addFileToWhitelist($file);
+    /**
+     * @param list<string> $filenames
+     */
+    public function includeFiles(array $filenames): void
+    {
+        foreach ($filenames as $filename) {
+            $this->includeFile($filename);
         }
     }
 
-    /**
-     * Adds a file to the whitelist.
-     */
-    public function addFileToWhitelist(string $filename): void
+    public function includeFile(string $filename): void
     {
-        $this->whitelistedFiles[\realpath($filename)] = true;
-    }
+        $filename = realpath($filename);
 
-    /**
-     * Adds files to the whitelist.
-     *
-     * @param string[] $files
-     */
-    public function addFilesToWhitelist(array $files): void
-    {
-        foreach ($files as $file) {
-            $this->addFileToWhitelist($file);
+        if (!$filename) {
+            return;
         }
+
+        $this->files[$filename] = true;
     }
 
-    /**
-     * Removes a directory from the whitelist (recursively).
-     */
-    public function removeDirectoryFromWhitelist(string $directory, string $suffix = '.php', string $prefix = ''): void
-    {
-        $facade = new FileIteratorFacade;
-        $files  = $facade->getFilesAsArray($directory, $suffix, $prefix);
-
-        foreach ($files as $file) {
-            $this->removeFileFromWhitelist($file);
-        }
-    }
-
-    /**
-     * Removes a file from the whitelist.
-     */
-    public function removeFileFromWhitelist(string $filename): void
-    {
-        $filename = \realpath($filename);
-
-        unset($this->whitelistedFiles[$filename]);
-    }
-
-    /**
-     * Checks whether a filename is a real filename.
-     */
     public function isFile(string $filename): bool
     {
+        if (isset($this->isFileCache[$filename])) {
+            return $this->isFileCache[$filename];
+        }
+
         if ($filename === '-' ||
-            \strpos($filename, 'vfs://') === 0 ||
-            \strpos($filename, 'xdebug://debug-eval') !== false ||
-            \strpos($filename, 'eval()\'d code') !== false ||
-            \strpos($filename, 'runtime-created function') !== false ||
-            \strpos($filename, 'runkit created function') !== false ||
-            \strpos($filename, 'assert code') !== false ||
-            \strpos($filename, 'regexp code') !== false) {
-            return false;
+            str_starts_with($filename, 'vfs://') ||
+            str_contains($filename, 'xdebug://debug-eval') ||
+            str_contains($filename, 'eval()\'d code') ||
+            str_contains($filename, 'runtime-created function') ||
+            str_contains($filename, 'runkit created function') ||
+            str_contains($filename, 'assert code') ||
+            str_contains($filename, 'regexp code') ||
+            str_contains($filename, 'Standard input code')) {
+            $isFile = false;
+        } else {
+            $isFile = is_file($filename);
         }
 
-        return \file_exists($filename);
+        $this->isFileCache[$filename] = $isFile;
+
+        return $isFile;
+    }
+
+    public function isExcluded(string $filename): bool
+    {
+        return !isset($this->files[$filename]) || !$this->isFile($filename);
     }
 
     /**
-     * Checks whether or not a file is filtered.
+     * @return list<string>
      */
-    public function isFiltered(string $filename): bool
+    public function files(): array
     {
-        if (!$this->isFile($filename)) {
-            return true;
-        }
-
-        $filename = \realpath($filename);
-
-        return !isset($this->whitelistedFiles[$filename]);
+        return array_keys($this->files);
     }
 
-    /**
-     * Returns the list of whitelisted files.
-     *
-     * @return string[]
-     */
-    public function getWhitelist(): array
+    public function isEmpty(): bool
     {
-        return \array_keys($this->whitelistedFiles);
-    }
-
-    /**
-     * Returns whether this filter has a whitelist.
-     */
-    public function hasWhitelist(): bool
-    {
-        return !empty($this->whitelistedFiles);
-    }
-
-    /**
-     * Returns the whitelisted files.
-     *
-     * @return string[]
-     */
-    public function getWhitelistedFiles(): array
-    {
-        return $this->whitelistedFiles;
-    }
-
-    /**
-     * Sets the whitelisted files.
-     */
-    public function setWhitelistedFiles(array $whitelistedFiles): void
-    {
-        $this->whitelistedFiles = $whitelistedFiles;
+        return empty($this->files);
     }
 }
