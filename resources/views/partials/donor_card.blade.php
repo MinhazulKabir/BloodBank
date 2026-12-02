@@ -11,7 +11,7 @@
             @endif
             <span class="bb-blood-pill">{{ $donor->formatted_blood_group }}</span>
             <span class="bb-status-pill {{ $donor->is_available ? 'bg-success text-white' : 'bg-secondary text-white' }}">
-                {{ $donor->is_available ? 'Available' : 'Unavailable' }}
+                {{ $donor->status->label() }}
             </span>
         </div>
 
@@ -35,7 +35,7 @@
             </ul>
 
             <div class="d-grid gap-2 d-sm-flex">
-                <a href="{{ route('donar.show', $donor->id) }}" class="btn btn-outline-danger btn-sm flex-grow-1 fw-semibold">
+                <a href="{{ route('donors.show', $donor->id) }}" class="btn btn-outline-danger btn-sm flex-grow-1 fw-semibold">
                     View Profile
                 </a>
                 <a href="tel:{{ preg_replace('/[^0-9+]/', '', $donor->phone_number) }}" class="btn btn-danger btn-sm fw-semibold" title="Call {{ $donor->name }}">

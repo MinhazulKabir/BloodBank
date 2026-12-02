@@ -1,50 +1,32 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers;
 
-use App\Blog;
-use App\ContactMessage;
-use App\Profile;
-use App\User;
-use Illuminate\Support\Facades\Auth;
+use App\Models\Blog;
+use App\Models\Profile;
 use Illuminate\View\View;
 
 class HomeController extends Controller
 {
-    public function __construct()
-    {
-        $this->middleware('auth');
-    }
-
     /**
-     * Render role-appropriate dashboard metrics and quick actions.
+     * Render the public home page with live blood group availability and recent highlights.
      */
     public function index(): View
     {
-        $user = Auth::user();
         $bloodCounts = Profile::availableCountsByBloodGroup();
-        $totalBlogs = Blog::count();
+        $totalAvailable = array_sum($bloodCounts);
+        $totalDonors = Profile::count();
+        $featuredDonors = Profile::available()->latest('id')->take(4)->get();
+        $latestBlogs = Blog::latest('id')->take(3)->get();
 
-        if ($user->isAdmin()) {
-            $stats = [
-                'totalProfiles' => Profile::count(),
-                'availableProfiles' => Profile::available()->count(),
-                'totalUsers' => User::count(),
-                'totalBlogs' => $totalBlogs,
-                'unreadMessages' => ContactMessage::where('is_read', false)->count(),
-            ];
-            $recentProfiles = Profile::latest('id')->take(5)->get();
-
-            return view('home', compact('user', 'bloodCounts', 'stats', 'recentProfiles'));
-        }
-
-        $myProfiles = Profile::visibleTo($user)->latest('id')->get();
-        $stats = [
-            'myProfilesCount' => $myProfiles->count(),
-            'myAvailableCount' => $myProfiles->filter(fn (Profile $p) => $p->is_available)->count(),
-            'totalBlogs' => $totalBlogs,
-        ];
-
-        return view('home', compact('user', 'bloodCounts', 'stats', 'myProfiles'));
+        return view('home', compact(
+            'bloodCounts',
+            'totalAvailable',
+            'totalDonors',
+            'featuredDonors',
+            'latestBlogs'
+        ));
     }
 }

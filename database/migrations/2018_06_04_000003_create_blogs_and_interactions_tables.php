@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -8,7 +10,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('blogs', function (Blueprint $table) {
+        Schema::create('blogs', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('blog_picture')->nullable();
@@ -18,7 +20,7 @@ return new class extends Migration
             $table->softDeletes()->index();
         });
 
-        Schema::create('blog_comments', function (Blueprint $table) {
+        Schema::create('blog_comments', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('blog_id')->constrained('blogs')->cascadeOnDelete();
             $table->string('author_name', 100);
@@ -26,7 +28,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('contact_messages', function (Blueprint $table) {
+        Schema::create('contact_messages', function (Blueprint $table): void {
             $table->id();
             $table->string('name', 100);
             $table->string('phone', 30)->nullable();

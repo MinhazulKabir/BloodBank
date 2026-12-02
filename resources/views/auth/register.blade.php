@@ -5,7 +5,7 @@
 @section('content')
     <div class="bb-auth-card p-4 p-sm-5">
         <div class="text-center mb-4">
-            <a href="{{ route('article.home') }}" class="d-inline-block mb-2">
+            <a href="{{ route('home') }}" class="d-inline-block mb-2">
                 <img src="{{ asset('assets/img/blood-clipart-blood-clipart.png') }}" alt="BloodBank" width="68" height="68" class="rounded-circle bg-white p-2 shadow-sm">
             </a>
             <h1 class="h4 fw-bold mb-1">Become a Blood Donor</h1>
@@ -31,29 +31,29 @@
             </div>
 
             <div>
-                <label for="email" class="form-label small fw-semibold">@lang('quickadmin.qa_email')</label>
+                <label for="email" class="form-label small fw-semibold">Email</label>
                 <input id="email" type="email" name="email" value="{{ old('email') }}" class="form-control" placeholder="name@example.com" required>
             </div>
 
             <div>
-                <label for="password" class="form-label small fw-semibold">@lang('quickadmin.qa_password')</label>
+                <label for="password" class="form-label small fw-semibold">Password</label>
                 <input id="password" type="password" name="password" class="form-control" placeholder="Minimum 6 characters" required>
             </div>
 
             <div>
-                <label for="password_confirmation" class="form-label small fw-semibold">@lang('quickadmin.qa_confirm_password')</label>
+                <label for="password_confirmation" class="form-label small fw-semibold">Confirm Password</label>
                 <input id="password_confirmation" type="password" name="password_confirmation" class="form-control" placeholder="Re-enter password" required>
             </div>
 
             <button type="submit" class="btn btn-danger fw-semibold py-2">
-                <i class="fa-solid fa-user-plus me-1"></i> @lang('quickadmin.qa_register')
+                <i class="fa-solid fa-user-plus me-1"></i> Register
             </button>
         </form>
 
         <hr class="border-secondary border-opacity-25 my-4">
 
         <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small">
-            <a href="{{ route('article.home') }}" class="text-secondary text-decoration-none">
+            <a href="{{ route('home') }}" class="text-secondary text-decoration-none">
                 <i class="fa-solid fa-arrow-left me-1"></i>Back to Home
             </a>
             <a href="{{ route('login') }}" class="text-white fw-semibold text-decoration-none">

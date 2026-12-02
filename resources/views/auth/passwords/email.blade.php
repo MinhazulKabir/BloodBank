@@ -27,7 +27,7 @@
             @csrf
 
             <div>
-                <label for="email" class="form-label small fw-semibold">@lang('quickadmin.qa_email')</label>
+                <label for="email" class="form-label small fw-semibold">Email</label>
                 <input id="email" type="email" name="email" value="{{ old('email') }}" class="form-control" placeholder="Your Email Address" required>
             </div>
 

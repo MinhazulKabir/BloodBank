@@ -1,25 +1,32 @@
 @extends('layouts.app')
 
+@section('title', 'Create Role — BloodBank')
+@section('breadcrumb', 'Roles / Create')
+
 @section('content')
-    <h3 class="page-title">@lang('quickadmin.roles.title')</h3>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="h3 fw-bold mb-0">Add Role</h1>
+        <a href="{{ route('admin.roles.index') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="fa-solid fa-arrow-left me-1"></i>Back to List
+        </a>
+    </div>
 
     <form method="POST" action="{{ route('admin.roles.store') }}">
         @csrf
-
-        <div class="panel panel-default">
-            <div class="panel-heading">@lang('quickadmin.qa_create')</div>
-            <div class="panel-body">
-                <div class="form-group">
-                    <label for="title" class="control-label">@lang('quickadmin.roles.fields.title')*</label>
-                    <input type="text" id="title" name="title" value="{{ old('title') }}" class="form-control" required>
-                    @if($errors->has('title'))
-                        <p class="help-block text-danger">{{ $errors->first('title') }}</p>
-                    @endif
-                </div>
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body p-4">
+                <label for="title" class="form-label fw-semibold">Role Title *</label>
+                <input type="text" id="title" name="title" value="{{ old('title') }}" class="form-control @error('title') is-invalid @enderror" required>
+                @error('title')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
             </div>
         </div>
-
-        <button type="submit" class="btn btn-danger">@lang('quickadmin.qa_save')</button>
-        <a href="{{ route('admin.roles.index') }}" class="btn btn-default">@lang('quickadmin.qa_back_to_list')</a>
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-danger fw-semibold px-4">
+                <i class="fa-solid fa-floppy-disk me-1"></i>Save Role
+            </button>
+            <a href="{{ route('admin.roles.index') }}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
     </form>
-@stop
+@endsection

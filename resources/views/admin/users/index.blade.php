@@ -1,57 +1,83 @@
 @extends('layouts.app')
 
+@section('title', 'Users — BloodBank')
+@section('breadcrumb', 'Users')
+
 @section('content')
-    <h3 class="page-title">@lang('quickadmin.users.title')</h3>
-    @can('user_create')
-        <p>
-            <a href="{{ route('admin.users.create') }}" class="btn btn-success">@lang('quickadmin.qa_add_new')</a>
-        </p>
-    @endcan
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
+        <h1 class="h3 fw-bold mb-0">Users</h1>
+        <a href="{{ route('admin.users.create') }}" class="btn btn-danger btn-sm fw-semibold align-self-start">
+            <i class="fa-solid fa-plus me-1"></i>Add User
+        </a>
+    </div>
 
-    <div class="panel panel-default">
-        <div class="panel-heading">@lang('quickadmin.qa_list')</div>
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+        <div>
+            <button type="button" id="js-mass-destroy" data-url="{{ route('admin.users.mass_destroy') }}" data-confirm="Delete selected users?" class="btn btn-sm btn-danger d-none">
+                <i class="fa-regular fa-trash-can me-1"></i>Delete Selected (<span class="js-selected-count">0</span>)
+            </button>
+        </div>
 
-        <div class="panel-body">
-            @if(count($users) > 0)
-            <table class="table table-bordered table-striped datatable @can('user_delete') dt-select @endcan" style="width:100%;">
-                <thead>
-                    <tr>
-                        @can('user_delete')
-                            <th data-priority="1" style="text-align:center;"><input type="checkbox" id="select-all"></th>
-                        @endcan
-                        <th data-priority="1">@lang('quickadmin.users.fields.name')</th>
-                        <th>@lang('quickadmin.users.fields.email')</th>
-                        <th data-priority="2">@lang('quickadmin.users.fields.role')</th>
-                        <th data-priority="1">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach ($users as $user)
-                        <tr data-entry-id="{{ $user->id }}">
-                            @can('user_delete')
-                                <td></td>
-                            @endcan
-                            <td>{{ $user->name }}</td>
-                            <td>{{ $user->email }}</td>
-                            <td>{{ $user->role->title ?? '' }}</td>
-                            <td>
-                                @include('actionsTemplate', ['row' => $user, 'gateKey' => 'user_', 'routeKey' => 'admin.users'])
-                            </td>
+        <form action="{{ route('admin.users.index') }}" method="GET" class="d-flex gap-2">
+            <input type="text" name="search" value="{{ $search }}" class="form-control form-control-sm" placeholder="Search name or email...">
+            <button type="submit" class="btn btn-sm btn-outline-danger fw-semibold">Search</button>
+            @if($search !== '')
+                <a href="{{ route('admin.users.index') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+            @endif
+        </form>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            @if($users->count() > 0)
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 38px;"><input type="checkbox" id="select-all" class="form-check-input"></th>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Role</th>
+                            <th class="text-end">Actions</th>
                         </tr>
-                    @endforeach
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach($users as $user)
+                            <tr>
+                                <td>
+                                    @if((int) Auth::id() !== (int) $user->id)
+                                        <input type="checkbox" class="form-check-input js-row-select" value="{{ $user->id }}">
+                                    @endif
+                                </td>
+                                <td class="fw-semibold">
+                                    {{ $user->name }}
+                                    @if((int) Auth::id() === (int) $user->id)
+                                        <span class="badge text-bg-light border text-dark ms-1">You</span>
+                                    @endif
+                                </td>
+                                <td class="small">{{ $user->email }}</td>
+                                <td><span class="badge text-bg-secondary">{{ $user->role->title ?? '—' }}</span></td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex">
+                                        @include('admin.partials.table_actions', [
+                                            'row' => $user,
+                                            'routeKey' => 'admin.users',
+                                            'usePolicy' => false,
+                                            'canDeleteOverride' => (int) Auth::id() !== (int) $user->id,
+                                        ])
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
             @else
-                <p class="text-muted text-center" style="margin: 12px 0;">@lang('quickadmin.qa_no_entries_in_table')</p>
+                <div class="p-4 text-center text-muted">No users found.</div>
             @endif
         </div>
+        @if($users->hasPages())
+            <div class="card-footer bg-white d-flex justify-content-center">
+                {{ $users->links() }}
+            </div>
+        @endif
     </div>
-@stop
-
-@section('javascript')
-    <script>
-        @can('user_delete')
-            window.route_mass_crud_entries_destroy = '{{ route('admin.users.mass_destroy') }}';
-        @endcan
-    </script>
 @endsection

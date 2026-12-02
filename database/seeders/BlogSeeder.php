@@ -1,10 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Seeders;
 
-use App\Blog;
-use App\BlogComment;
-use App\User;
+use App\Models\Blog;
+use App\Models\BlogComment;
+use App\Models\User;
 use Illuminate\Database\Seeder;
 
 class BlogSeeder extends Seeder

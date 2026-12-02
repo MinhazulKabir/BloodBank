@@ -1,27 +1,29 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers;
 
-use App\ContactMessage;
 use App\Http\Requests\StoreContactMessageRequest;
+use App\Models\ContactMessage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
 class PageController extends Controller
 {
-    public function manuel(): View
+    public function manual(): View
     {
-        return view('manuel');
+        return view('pages.manual');
     }
 
     public function about(): View
     {
-        return view('about');
+        return view('pages.about');
     }
 
     public function contact(): View
     {
-        return view('contact');
+        return view('pages.contact');
     }
 
     /**

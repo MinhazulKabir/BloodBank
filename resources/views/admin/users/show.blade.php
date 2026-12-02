@@ -1,32 +1,37 @@
 @extends('layouts.app')
 
+@section('title', $user->name . ' — User Details')
+@section('breadcrumb', 'Users / View')
+
 @section('content')
-    <h3 class="page-title">@lang('quickadmin.users.title')</h3>
-
-    <div class="panel panel-default">
-        <div class="panel-heading">@lang('quickadmin.qa_view')</div>
-
-        <div class="panel-body table-responsive">
-            <div class="row">
-                <div class="col-md-6">
-                    <table class="table table-bordered table-striped">
-                        <tr>
-                            <th>@lang('quickadmin.users.fields.name')</th>
-                            <td>{{ $user->name }}</td>
-                        </tr>
-                        <tr>
-                            <th>@lang('quickadmin.users.fields.email')</th>
-                            <td>{{ $user->email }}</td>
-                        </tr>
-                        <tr>
-                            <th>@lang('quickadmin.users.fields.role')</th>
-                            <td>{{ $user->role->title ?? '' }}</td>
-                        </tr>
-                    </table>
-                </div>
-            </div>
-
-            <a href="{{ route('admin.users.index') }}" class="btn btn-default">@lang('quickadmin.qa_back_to_list')</a>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="h3 fw-bold mb-0">{{ $user->name }}</h1>
+        <div class="d-flex gap-2">
+            <a href="{{ route('admin.users.edit', $user->id) }}" class="btn btn-danger btn-sm fw-semibold">
+                <i class="fa-regular fa-pen-to-square me-1"></i>Edit
+            </a>
+            <a href="{{ route('admin.users.index') }}" class="btn btn-outline-secondary btn-sm">Back to List</a>
         </div>
     </div>
-@stop
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-4">
+            <table class="table table-bordered align-middle mb-0">
+                <tbody>
+                    <tr>
+                        <th style="width: 220px;">Name</th>
+                        <td>{{ $user->name }}</td>
+                    </tr>
+                    <tr>
+                        <th>Email</th>
+                        <td>{{ $user->email }}</td>
+                    </tr>
+                    <tr>
+                        <th>Role</th>
+                        <td>{{ $user->role->title ?? '—' }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+@endsection

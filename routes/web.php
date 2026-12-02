@@ -1,77 +1,97 @@
 <?php
 
-use App\Http\Controllers\AarticleController;
-use App\Http\Controllers\Admin\BlogsController;
-use App\Http\Controllers\Admin\MessagesController;
-use App\Http\Controllers\Admin\ProfilesController;
-use App\Http\Controllers\Admin\RolesController;
-use App\Http\Controllers\Admin\UsersController;
+declare(strict_types=1);
+
+use App\Http\Controllers\Admin\BlogController as AdminBlogController;
+use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\MessageController;
+use App\Http\Controllers\Admin\ProfileController;
+use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\ChangePasswordController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\ResetPasswordController;
 use App\Http\Controllers\BlogController;
-use App\Http\Controllers\DonarController;
+use App\Http\Controllers\DonorController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PageController;
 use Illuminate\Support\Facades\Route;
 
-// Public frontend routes
-Route::get('/', [AarticleController::class, 'home'])->name('article.home');
+// Public routes
+Route::get('/', [HomeController::class, 'index'])->name('home');
 
-Route::get('/donar', [DonarController::class, 'index'])->name('donar.index');
-Route::get('/donors', [DonarController::class, 'index'])->name('donors.index');
-Route::get('/donar/{id}', [DonarController::class, 'show'])->whereNumber('id')->name('donar.show');
-Route::get('/donors/{id}', [DonarController::class, 'show'])->whereNumber('id')->name('donors.show');
+Route::get('/donors', [DonorController::class, 'index'])->name('donors.index');
+Route::get('/donors/{id}', [DonorController::class, 'show'])->whereNumber('id')->name('donors.show');
+Route::get('/donar', [DonorController::class, 'index'])->name('donar.index');
+Route::get('/donar/{id}', [DonorController::class, 'show'])->whereNumber('id')->name('donar.show');
 
 Route::get('/blog', [BlogController::class, 'index'])->name('blog.index');
 Route::get('/blog/{id}', [BlogController::class, 'show'])->whereNumber('id')->name('blog.show');
-Route::post('/blog/{id}/comments', [BlogController::class, 'storeComment'])->whereNumber('id')->name('blog.comments.store');
+Route::post('/blog/{id}/comments', [BlogController::class, 'storeComment'])
+    ->whereNumber('id')
+    ->middleware('throttle:public-forms')
+    ->name('blog.comments.store');
 
-Route::get('/manuel', [PageController::class, 'manuel'])->name('page.manuel');
-Route::get('/manual', [PageController::class, 'manuel'])->name('page.manual');
+Route::get('/manual', [PageController::class, 'manual'])->name('page.manual');
+Route::get('/manuel', [PageController::class, 'manual'])->name('page.manuel');
 Route::get('/about-us', [PageController::class, 'about'])->name('page.about');
 Route::get('/contact-us', [PageController::class, 'contact'])->name('page.contact');
-Route::post('/contact-us', [PageController::class, 'submitContact'])->name('page.contact.submit');
+Route::post('/contact-us', [PageController::class, 'submitContact'])
+    ->middleware('throttle:public-forms')
+    ->name('page.contact.submit');
 
-// Authentication routes
-Route::get('login', [LoginController::class, 'showLoginForm'])->name('login');
-Route::post('login', [LoginController::class, 'login'])->name('auth.login');
-Route::post('logout', [LoginController::class, 'logout'])->name('auth.logout');
+// Guest authentication routes
+Route::middleware('guest')->group(function (): void {
+    Route::get('login', [LoginController::class, 'showLoginForm'])->name('login');
+    Route::post('login', [LoginController::class, 'login'])
+        ->middleware('throttle:login')
+        ->name('auth.login');
 
-Route::get('register', [RegisterController::class, 'showRegistrationForm'])->name('register');
-Route::post('register', [RegisterController::class, 'register'])->name('auth.register');
+    Route::get('register', [RegisterController::class, 'showRegistrationForm'])->name('register');
+    Route::post('register', [RegisterController::class, 'register'])
+        ->middleware('throttle:public-forms')
+        ->name('auth.register');
 
-// Change password routes
-Route::get('change_password', [ChangePasswordController::class, 'showChangePasswordForm'])->name('auth.change_password');
-Route::patch('change_password', [ChangePasswordController::class, 'changePassword'])->name('auth.change_password.update');
+    Route::get('password/reset', [ForgotPasswordController::class, 'showLinkRequestForm'])->name('auth.password.reset');
+    Route::post('password/email', [ForgotPasswordController::class, 'sendResetLinkEmail'])
+        ->middleware('throttle:public-forms')
+        ->name('auth.password.email');
+    Route::get('password/reset/{token}', [ResetPasswordController::class, 'showResetForm'])->name('password.reset');
+    Route::post('password/reset', [ResetPasswordController::class, 'reset'])->name('password.update');
+});
 
-// Password reset routes
-Route::get('password/reset', [ForgotPasswordController::class, 'showLinkRequestForm'])->name('auth.password.reset');
-Route::post('password/email', [ForgotPasswordController::class, 'sendResetLinkEmail'])->name('auth.password.email');
-Route::get('password/reset/{token}', [ResetPasswordController::class, 'showResetForm'])->name('password.reset');
-Route::post('password/reset', [ResetPasswordController::class, 'reset'])->name('password.update');
+// Authenticated account & dashboard routes
+Route::middleware('auth')->group(function (): void {
+    Route::post('logout', [LoginController::class, 'logout'])->name('auth.logout');
 
-// Authenticated dashboard & admin routes
-Route::group(['middleware' => ['auth'], 'prefix' => 'admin', 'as' => 'admin.'], function () {
-    Route::get('/home', [HomeController::class, 'index'])->name('home');
+    Route::get('change_password', [ChangePasswordController::class, 'showChangePasswordForm'])->name('auth.change_password');
+    Route::patch('change_password', [ChangePasswordController::class, 'changePassword'])->name('auth.change_password.update');
 
-    Route::resource('roles', RolesController::class);
-    Route::post('roles_mass_destroy', [RolesController::class, 'massDestroy'])->name('roles.mass_destroy');
+    Route::prefix('admin')->as('admin.')->group(function (): void {
+        Route::get('/home', [DashboardController::class, 'index'])->name('home');
 
-    Route::resource('users', UsersController::class);
-    Route::post('users_mass_destroy', [UsersController::class, 'massDestroy'])->name('users.mass_destroy');
+        // Donor profiles (admins manage all; donors manage their own)
+        Route::resource('profiles', ProfileController::class);
+        Route::post('profiles_mass_destroy', [ProfileController::class, 'massDestroy'])->name('profiles.mass_destroy');
+        Route::post('profiles_restore/{id}', [ProfileController::class, 'restore'])->whereNumber('id')->name('profiles.restore');
+        Route::delete('profiles_perma_del/{id}', [ProfileController::class, 'forceDestroy'])->whereNumber('id')->name('profiles.perma_del');
 
-    Route::resource('profiles', ProfilesController::class);
-    Route::post('profiles_mass_destroy', [ProfilesController::class, 'massDestroy'])->name('profiles.mass_destroy');
-    Route::post('profiles_restore/{id}', [ProfilesController::class, 'restore'])->whereNumber('id')->name('profiles.restore');
-    Route::delete('profiles_perma_del/{id}', [ProfilesController::class, 'perma_del'])->whereNumber('id')->name('profiles.perma_del');
+        // Administrator-only management
+        Route::middleware('can:admin')->group(function (): void {
+            Route::resource('roles', RoleController::class);
+            Route::post('roles_mass_destroy', [RoleController::class, 'massDestroy'])->name('roles.mass_destroy');
 
-    Route::resource('blogs', BlogsController::class);
-    Route::post('blogs_mass_destroy', [BlogsController::class, 'massDestroy'])->name('blogs.mass_destroy');
-    Route::post('blogs_restore/{id}', [BlogsController::class, 'restore'])->whereNumber('id')->name('blogs.restore');
-    Route::delete('blogs_perma_del/{id}', [BlogsController::class, 'perma_del'])->whereNumber('id')->name('blogs.perma_del');
+            Route::resource('users', UserController::class);
+            Route::post('users_mass_destroy', [UserController::class, 'massDestroy'])->name('users.mass_destroy');
 
-    Route::resource('messages', MessagesController::class)->only(['index', 'show', 'destroy']);
+            Route::resource('blogs', AdminBlogController::class);
+            Route::post('blogs_mass_destroy', [AdminBlogController::class, 'massDestroy'])->name('blogs.mass_destroy');
+            Route::post('blogs_restore/{id}', [AdminBlogController::class, 'restore'])->whereNumber('id')->name('blogs.restore');
+            Route::delete('blogs_perma_del/{id}', [AdminBlogController::class, 'forceDestroy'])->whereNumber('id')->name('blogs.perma_del');
+
+            Route::resource('messages', MessageController::class)->only(['index', 'show', 'destroy']);
+        });
+    });
 });

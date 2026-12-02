@@ -20,7 +20,7 @@
 <header class="sticky-top">
     <nav class="navbar navbar-expand-lg navbar-dark bb-navbar py-2">
         <div class="container">
-            <a class="navbar-brand" href="{{ route('article.home') }}">
+            <a class="navbar-brand" href="{{ route('home') }}">
                 <img src="{{ asset('assets/img/blood-clipart-blood-clipart.png') }}" alt="BloodBank" width="32" height="32" class="rounded-circle bg-white p-1">
                 <span>Blood<span class="text-danger">Bank</span></span>
             </a>
@@ -32,16 +32,16 @@
             <div class="collapse navbar-collapse" id="mainNavbar">
                 <ul class="navbar-nav me-auto mb-2 mb-lg-0 gap-lg-1 mt-2 mt-lg-0">
                     <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('article.home') ? 'active' : '' }}" href="{{ route('article.home') }}">Home</a>
+                        <a class="nav-link {{ request()->routeIs('home') ? 'active' : '' }}" href="{{ route('home') }}">Home</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('donar.*', 'donors.*') ? 'active' : '' }}" href="{{ route('donar.index') }}">Donors</a>
+                        <a class="nav-link {{ request()->routeIs('donors.*', 'donar.*') ? 'active' : '' }}" href="{{ route('donors.index') }}">Donors</a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('blog.*') ? 'active' : '' }}" href="{{ route('blog.index') }}">Blog</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('page.manuel', 'page.manual') ? 'active' : '' }}" href="{{ route('page.manuel') }}">Manual</a>
+                        <a class="nav-link {{ request()->routeIs('page.manual', 'page.manuel') ? 'active' : '' }}" href="{{ route('page.manual') }}">Manual</a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('page.about') ? 'active' : '' }}" href="{{ route('page.about') }}">About Us</a>
@@ -91,19 +91,19 @@
             <div class="col-6 col-md-3">
                 <h6 class="text-white fw-bold mb-3">Quick Links</h6>
                 <ul class="list-unstyled small d-grid gap-2">
-                    <li><a href="{{ route('article.home') }}">Home</a></li>
-                    <li><a href="{{ route('donar.index') }}">Find Blood Donors</a></li>
+                    <li><a href="{{ route('home') }}">Home</a></li>
+                    <li><a href="{{ route('donors.index') }}">Find Blood Donors</a></li>
                     <li><a href="{{ route('blog.index') }}">Awareness Blog</a></li>
-                    <li><a href="{{ route('page.manuel') }}">User Manual</a></li>
+                    <li><a href="{{ route('page.manual') }}">User Manual</a></li>
                 </ul>
             </div>
             <div class="col-6 col-md-3">
                 <h6 class="text-white fw-bold mb-3">Blood Groups</h6>
                 <ul class="list-unstyled small d-grid gap-2">
-                    <li><a href="{{ route('donar.index', ['blood_group' => 'Aplus', 'status' => 'available']) }}">A+ / A- Donors</a></li>
-                    <li><a href="{{ route('donar.index', ['blood_group' => 'Bplus', 'status' => 'available']) }}">B+ / B- Donors</a></li>
-                    <li><a href="{{ route('donar.index', ['blood_group' => 'Oplus', 'status' => 'available']) }}">O+ / O- Donors</a></li>
-                    <li><a href="{{ route('donar.index', ['blood_group' => 'ABplus', 'status' => 'available']) }}">AB+ / AB- Donors</a></li>
+                    <li><a href="{{ route('donors.index', ['blood_group' => 'Aplus', 'status' => 'available']) }}">A+ / A- Donors</a></li>
+                    <li><a href="{{ route('donors.index', ['blood_group' => 'Bplus', 'status' => 'available']) }}">B+ / B- Donors</a></li>
+                    <li><a href="{{ route('donors.index', ['blood_group' => 'Oplus', 'status' => 'available']) }}">O+ / O- Donors</a></li>
+                    <li><a href="{{ route('donors.index', ['blood_group' => 'ABplus', 'status' => 'available']) }}">AB+ / AB- Donors</a></li>
                 </ul>
             </div>
             <div class="col-12 col-md-6">

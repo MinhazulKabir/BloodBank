@@ -1,13 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Requests\Admin;
 
-use App\Profile;
-use App\Support\BloodGroup;
-use Carbon\Carbon;
+use App\Enums\BloodGroup;
+use App\Enums\DonorStatus;
+use App\Models\Profile;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Throwable;
 
 abstract class BaseProfileRequest extends FormRequest
 {
@@ -16,42 +18,54 @@ abstract class BaseProfileRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('status')) {
+            $this->merge([
+                'status' => strtolower(trim((string) $this->input('status'))),
+            ]);
+        }
+    }
+
     /**
-     * Shared validation rules for creating and updating donor profiles.
+     * @return array<string, mixed>
      */
     protected function profileRules(mixed $ignoreId = null): array
     {
-        $displayFormat = config('app.date_format', 'd-m-Y');
+        $displayFormat = (string) config('bloodbank.date_format', 'd-m-Y');
+        $maxUploadKb = (int) config('bloodbank.max_upload_kb', 2048);
 
         return [
-            'profile_picture' => ['nullable', 'image', 'mimes:png,jpg,jpeg,gif,webp', 'max:2048'],
+            'profile_picture' => ['nullable', 'image', 'mimes:png,jpg,jpeg,gif,webp', 'max:' . $maxUploadKb],
             'name' => ['required', 'string', 'min:3', 'max:60'],
             'phone_number' => [
                 'required',
                 'string',
                 'max:25',
-                Rule::unique('profiles', 'phone_number')->ignore($ignoreId),
+                Rule::unique('profiles', 'phone_number')->withoutTrashed()->ignore($ignoreId),
             ],
             'email' => ['nullable', 'email', 'max:150'],
-            'faceebook_id' => ['nullable', 'string', 'max:255'],
-            'blood_group' => ['required', Rule::in(BloodGroup::keys())],
-            'status' => ['required', Rule::in([Profile::STATUS_AVAILABLE, Profile::STATUS_UNAVAILABLE])],
+            'facebook_url' => ['nullable', 'string', 'max:255'],
+            'blood_group' => ['required', Rule::enum(BloodGroup::class)],
+            'status' => ['required', Rule::enum(DonorStatus::class)],
             'last_donation' => [
                 'nullable',
-                function (string $attribute, mixed $value, \Closure $fail) use ($displayFormat): void {
+                function (string $attribute, mixed $value, Closure $fail) use ($displayFormat): void {
                     $str = trim((string) $value);
                     if ($str === '') {
                         return;
                     }
-                    foreach ([$displayFormat, 'Y-m-d'] as $format) {
-                        try {
-                            Carbon::createFromFormat($format, $str);
-                            return;
-                        } catch (Throwable $e) {
-                            // Try next format.
-                        }
+
+                    $parsed = Profile::parseStrictDate($str, [$displayFormat, 'Y-m-d']);
+                    if ($parsed === null) {
+                        $fail("The {$attribute} must be a valid date in {$displayFormat} or YYYY-MM-DD format.");
+
+                        return;
                     }
-                    $fail("The {$attribute} must match {$displayFormat} or YYYY-MM-DD.");
+
+                    if ($parsed->startOfDay()->isFuture()) {
+                        $fail("The {$attribute} cannot be a future date.");
+                    }
                 },
             ],
             'location' => ['required', 'string', 'max:160'],

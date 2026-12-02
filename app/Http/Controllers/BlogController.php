@@ -1,9 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers;
 
-use App\Blog;
 use App\Http\Requests\StoreBlogCommentRequest;
+use App\Models\Blog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -17,14 +19,14 @@ class BlogController extends Controller
     {
         $search = trim((string) $request->input('search', ''));
 
-        $blog = Blog::query()
+        $posts = Blog::query()
             ->withCount('comments')
             ->search($search)
             ->latest('id')
             ->paginate(12)
             ->withQueryString();
 
-        return view('blog', compact('blog', 'search'));
+        return view('blog.index', compact('posts', 'search'));
     }
 
     /**
@@ -32,9 +34,9 @@ class BlogController extends Controller
      */
     public function show(int $id): View
     {
-        $blog = Blog::with('comments')->findOrFail($id);
+        $post = Blog::with('comments')->findOrFail($id);
 
-        return view('post', compact('blog'));
+        return view('blog.show', compact('post'));
     }
 
     /**
@@ -42,11 +44,11 @@ class BlogController extends Controller
      */
     public function storeComment(StoreBlogCommentRequest $request, int $id): RedirectResponse
     {
-        $blog = Blog::findOrFail($id);
-        $blog->comments()->create($request->validated());
+        $post = Blog::findOrFail($id);
+        $post->comments()->create($request->validated());
 
         return redirect()
-            ->route('blog.show', $blog->id)
+            ->route('blog.show', $post->id)
             ->with('comment_success', 'Thank you! Your comment has been posted.');
     }
 }

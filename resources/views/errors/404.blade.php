@@ -12,10 +12,10 @@
                     অনুরোধকৃত পৃষ্ঠাটি সরানো হয়েছে অথবা ঠিকানাটি সঠিক নয়। আপনি হোম পেজ বা ডোনার ডিরেক্টরি থেকে আবার শুরু করতে পারেন।
                 </p>
                 <div class="d-grid d-sm-flex justify-content-sm-center gap-2">
-                    <a href="{{ route('article.home') }}" class="btn btn-danger fw-semibold px-4">
+                    <a href="{{ route('home') }}" class="btn btn-danger fw-semibold px-4">
                         <i class="fa-solid fa-house me-1"></i>Back to Home
                     </a>
-                    <a href="{{ route('donar.index') }}" class="btn btn-outline-secondary fw-semibold px-4">
+                    <a href="{{ route('donors.index') }}" class="btn btn-outline-secondary fw-semibold px-4">
                         <i class="fa-solid fa-droplet me-1"></i>Find Donors
                     </a>
                 </div>

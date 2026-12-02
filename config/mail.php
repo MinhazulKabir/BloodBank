@@ -1,11 +1,11 @@
 <?php
 
-return [
+declare(strict_types=1);
 
-    'default' => env('MAIL_MAILER', env('MAIL_DRIVER', 'log')),
+return [
+    'default' => env('MAIL_MAILER', 'log'),
 
     'mailers' => [
-
         'smtp' => [
             'transport' => 'smtp',
             'scheme' => env('MAIL_SCHEME'),
@@ -15,7 +15,7 @@ return [
             'username' => env('MAIL_USERNAME'),
             'password' => env('MAIL_PASSWORD'),
             'timeout' => null,
-            'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url(env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
+            'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
         ],
 
         'sendmail' => [
@@ -31,19 +31,17 @@ return [
         'array' => [
             'transport' => 'array',
         ],
-
-        'failover' => [
-            'transport' => 'failover',
-            'mailers' => [
-                'smtp',
-                'log',
-            ],
-        ],
     ],
 
     'from' => [
-        'address' => env('MAIL_FROM_ADDRESS', 'hello@bloodbank.local'),
+        'address' => env('MAIL_FROM_ADDRESS', 'noreply@bloodbank.local'),
         'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'BloodBank')),
     ],
 
+    'markdown' => [
+        'theme' => env('MAIL_MARKDOWN_THEME', 'default'),
+        'paths' => [
+            resource_path('views/vendor/mail'),
+        ],
+    ],
 ];

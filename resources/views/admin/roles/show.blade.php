@@ -1,60 +1,50 @@
 @extends('layouts.app')
 
+@section('title', $role->title . ' — Role Details')
+@section('breadcrumb', 'Roles / View')
+
 @section('content')
-    <h3 class="page-title">@lang('quickadmin.roles.title')</h3>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="h3 fw-bold mb-0">{{ $role->title }}</h1>
+        <a href="{{ route('admin.roles.index') }}" class="btn btn-outline-secondary btn-sm">Back to List</a>
+    </div>
 
-    <div class="panel panel-default">
-        <div class="panel-heading">@lang('quickadmin.qa_view')</div>
-
-        <div class="panel-body table-responsive">
-            <div class="row">
-                <div class="col-md-6">
-                    <table class="table table-bordered table-striped">
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3">
+            <h2 class="h6 fw-bold mb-0">Assigned Users ({{ $users->count() }})</h2>
+        </div>
+        <div class="table-responsive">
+            @if($users->count() > 0)
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
                         <tr>
-                            <th>@lang('quickadmin.roles.fields.title')</th>
-                            <td>{{ $role->title }}</td>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th class="text-end">Actions</th>
                         </tr>
-                    </table>
-                </div>
-            </div>
-
-            <ul class="nav nav-tabs" role="tablist">
-                <li role="presentation" class="active"><a href="#users" aria-controls="users" role="tab" data-toggle="tab">Users</a></li>
-            </ul>
-
-            <div class="tab-content" style="margin-top: 12px;">
-                <div role="tabpanel" class="tab-pane active table-responsive" id="users">
-                    <table class="table table-bordered table-striped {{ count($users) > 0 ? 'datatable' : '' }}">
-                        <thead>
+                    </thead>
+                    <tbody>
+                        @foreach($users as $user)
                             <tr>
-                                <th>@lang('quickadmin.users.fields.name')</th>
-                                <th>@lang('quickadmin.users.fields.email')</th>
-                                <th>@lang('quickadmin.users.fields.role')</th>
-                                <th>Actions</th>
+                                <td class="fw-semibold">{{ $user->name }}</td>
+                                <td class="small">{{ $user->email }}</td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex">
+                                        @include('admin.partials.table_actions', [
+                                            'row' => $user,
+                                            'routeKey' => 'admin.users',
+                                            'usePolicy' => false,
+                                            'canDeleteOverride' => (int) Auth::id() !== (int) $user->id,
+                                        ])
+                                    </div>
+                                </td>
                             </tr>
-                        </thead>
-                        <tbody>
-                            @forelse ($users as $user)
-                                <tr data-entry-id="{{ $user->id }}">
-                                    <td>{{ $user->name }}</td>
-                                    <td>{{ $user->email }}</td>
-                                    <td>{{ $user->role->title ?? '' }}</td>
-                                    <td>
-                                        @include('actionsTemplate', ['row' => $user, 'gateKey' => 'user_', 'routeKey' => 'admin.users'])
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="4" class="text-center">@lang('quickadmin.qa_no_entries_in_table')</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <p>&nbsp;</p>
-            <a href="{{ route('admin.roles.index') }}" class="btn btn-default">@lang('quickadmin.qa_back_to_list')</a>
+                        @endforeach
+                    </tbody>
+                </table>
+            @else
+                <div class="p-4 text-center text-muted small">No users assigned to this role.</div>
+            @endif
         </div>
     </div>
-@stop
+@endsection

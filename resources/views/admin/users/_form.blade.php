@@ -1,50 +1,43 @@
-<div class="row">
-    <div class="col-xs-12 form-group">
-        <label for="name" class="control-label">@lang('quickadmin.users.fields.name')*</label>
-        <input type="text" id="name" name="name" value="{{ old('name', $user->name ?? '') }}" class="form-control" required>
-        @if($errors->has('name'))
-            <p class="help-block text-danger">{{ $errors->first('name') }}</p>
-        @endif
+<div class="row g-3">
+    <div class="col-12 col-md-6">
+        <label for="name" class="form-label fw-semibold">Full Name *</label>
+        <input type="text" id="name" name="name" value="{{ old('name', $user->name ?? '') }}" class="form-control @error('name') is-invalid @enderror" required>
+        @error('name')
+            <div class="invalid-feedback">{{ $message }}</div>
+        @enderror
     </div>
-</div>
 
-<div class="row">
-    <div class="col-xs-12 form-group">
-        <label for="email" class="control-label">@lang('quickadmin.users.fields.email')*</label>
-        <input type="email" id="email" name="email" value="{{ old('email', $user->email ?? '') }}" class="form-control" required>
-        @if($errors->has('email'))
-            <p class="help-block text-danger">{{ $errors->first('email') }}</p>
-        @endif
+    <div class="col-12 col-md-6">
+        <label for="email" class="form-label fw-semibold">Email Address *</label>
+        <input type="email" id="email" name="email" value="{{ old('email', $user->email ?? '') }}" class="form-control @error('email') is-invalid @enderror" required>
+        @error('email')
+            <div class="invalid-feedback">{{ $message }}</div>
+        @enderror
     </div>
-</div>
 
-<div class="row">
-    <div class="col-xs-12 form-group">
-        <label for="password" class="control-label">
-            @lang('quickadmin.users.fields.password'){{ empty($user) ? '*' : '' }}
-        </label>
-        <input type="password" id="password" name="password" class="form-control" {{ empty($user) ? 'required' : '' }}>
+    <div class="col-12 col-md-6">
+        <label for="password" class="form-label fw-semibold">Password{{ empty($user) ? ' *' : '' }}</label>
+        <input type="password" id="password" name="password" class="form-control @error('password') is-invalid @enderror" {{ empty($user) ? 'required' : '' }}>
         @if(!empty($user))
-            <p class="help-block">Leave blank to keep existing password</p>
+            <div class="form-text">Leave blank to keep existing password.</div>
         @endif
-        @if($errors->has('password'))
-            <p class="help-block text-danger">{{ $errors->first('password') }}</p>
-        @endif
+        @error('password')
+            <div class="invalid-feedback">{{ $message }}</div>
+        @enderror
     </div>
-</div>
 
-<div class="row">
-    <div class="col-xs-12 form-group">
-        <label for="role_id" class="control-label">@lang('quickadmin.users.fields.role')*</label>
-        <select id="role_id" name="role_id" class="form-control select2" required>
+    <div class="col-12 col-md-6">
+        <label for="role_id" class="form-label fw-semibold">Role *</label>
+        <select id="role_id" name="role_id" class="form-select @error('role_id') is-invalid @enderror" required>
+            <option value="">Please select a role</option>
             @foreach($roles as $id => $title)
                 <option value="{{ $id }}" {{ (string) old('role_id', $user->role_id ?? '') === (string) $id ? 'selected' : '' }}>
                     {{ $title }}
                 </option>
             @endforeach
         </select>
-        @if($errors->has('role_id'))
-            <p class="help-block text-danger">{{ $errors->first('role_id') }}</p>
-        @endif
+        @error('role_id')
+            <div class="invalid-feedback">{{ $message }}</div>
+        @enderror
     </div>
 </div>

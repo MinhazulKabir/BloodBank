@@ -206,7 +206,7 @@ img {
     object-fit: cover;
 }
 
-/* Filter Chip Wrap on Mobile */
+/* Filter Chips */
 .bb-chip-scroll {
     display: flex;
     flex-wrap: wrap;
@@ -216,19 +216,6 @@ img {
 
 .bb-chip-scroll .btn {
     white-space: nowrap;
-}
-
-select.form-select {
-    -webkit-appearance: none !important;
-    -moz-appearance: none !important;
-    appearance: none !important;
-    height: 38px;
-    line-height: 1.5;
-    white-space: nowrap;
-}
-
-select.form-select::picker-icon {
-    display: none;
 }
 
 /* Guide Typography */
@@ -292,7 +279,77 @@ select.form-select::picker-icon {
     color: #ffffff !important;
 }
 
-/* Mobile refinements */
+/* Dashboard Layout */
+.bb-dashboard-shell {
+    min-height: 100vh;
+    background-color: #f1f5f9;
+}
+
+.bb-sidebar {
+    width: 260px;
+    background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+    color: #e2e8f0;
+    flex-shrink: 0;
+}
+
+.bb-sidebar-nav .nav-link {
+    color: rgba(226, 232, 240, 0.78);
+    border-radius: 0.6rem;
+    padding: 0.6rem 0.9rem;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.bb-sidebar-nav .nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+}
+
+.bb-sidebar-nav .nav-link.active {
+    background-color: var(--bb-primary);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.bb-stat-card {
+    background: #ffffff;
+    border: 1px solid var(--bb-border);
+    border-radius: 0.9rem;
+    padding: 1.15rem;
+    box-shadow: 0 4px 16px -10px rgba(15, 23, 42, 0.12);
+    height: 100%;
+}
+
+.bb-stat-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 0.75rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+}
+
+.bb-quill-editor {
+    background: #ffffff;
+    min-height: 180px;
+}
+
+.ql-toolbar.ql-snow {
+    border-top-left-radius: 0.5rem;
+    border-top-right-radius: 0.5rem;
+    border-color: #cbd5e1;
+}
+
+.ql-container.ql-snow {
+    border-bottom-left-radius: 0.5rem;
+    border-bottom-right-radius: 0.5rem;
+    border-color: #cbd5e1;
+}
+
 @media (max-width: 575.98px) {
     .bb-hero {
         border-radius: 1rem;

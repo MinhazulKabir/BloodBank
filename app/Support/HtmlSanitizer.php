@@ -1,16 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Support;
 
 use DOMDocument;
 use DOMElement;
+use DOMNode;
 
 final class HtmlSanitizer
 {
     /**
      * Tags permitted inside user/editor-authored rich text.
      *
-     * @var array<int, string>
+     * @var list<string>
      */
     private const ALLOWED_TAGS = [
         'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'blockquote',
@@ -21,7 +24,7 @@ final class HtmlSanitizer
     /**
      * Attributes permitted per tag.
      *
-     * @var array<string, array<int, string>>
+     * @var array<string, list<string>>
      */
     private const ALLOWED_ATTRIBUTES = [
         'a' => ['href', 'title', 'target', 'rel'],
@@ -43,8 +46,8 @@ final class HtmlSanitizer
 
         $previousState = libxml_use_internal_errors(true);
         $dom = new DOMDocument('1.0', 'UTF-8');
-        $wrapped = '<!DOCTYPE html><html><body><div id="__sanitizer_root__">' . $html . '</div></body></html>';
-        $dom->loadHTML('<?xml encoding="utf-8" ?>' . $wrapped, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+        $wrapped = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><div id="__sanitizer_root__">' . $html . '</div></body></html>';
+        $dom->loadHTML($wrapped, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
         libxml_clear_errors();
         libxml_use_internal_errors($previousState);
 
@@ -93,7 +96,7 @@ final class HtmlSanitizer
         return filter_var($trimmed, FILTER_VALIDATE_URL) ?: null;
     }
 
-    private static function cleanNode(\DOMNode $node): void
+    private static function cleanNode(DOMNode $node): void
     {
         // Iterate backwards because childNodes is live when removing/unwrapping elements.
         for ($i = $node->childNodes->length - 1; $i >= 0; $i--) {

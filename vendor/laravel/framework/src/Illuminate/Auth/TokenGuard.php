@@ -108,13 +108,17 @@ class TokenGuard implements Guard
      * @param  array  $credentials
      * @return bool
      */
-    public function validate(array $credentials = [])
+    public function validate(#[\SensitiveParameter] array $credentials = [])
     {
         if (! is_string($credentials[$this->inputKey] ?? null) || empty($credentials[$this->inputKey])) {
             return false;
         }
 
-        $credentials = [$this->storageKey => $credentials[$this->inputKey]];
+        $token = $credentials[$this->inputKey];
+
+        $credentials = [
+            $this->storageKey => $this->hash ? hash('sha256', $token) : $token,
+        ];
 
         return (bool) $this->provider->retrieveByCredentials($credentials);
     }
